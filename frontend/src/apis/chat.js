@@ -3,8 +3,7 @@ import { normalizeSessionIdParam } from '@/utils/sessionId'
 
 //  获取所有会话标题
 export const getAllChatTitles = (token) =>
-  // request.get('/goffer/get-title', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
-   request.get('/test', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+  request.get('/goffer/get-title', { headers: token ? { Authorization: `Bearer ${token}` } : {} })
 
 // //获取所有面试标题
 // export const getAllInterviewTitles = () => request.get('/goffer/get-interview-title')
