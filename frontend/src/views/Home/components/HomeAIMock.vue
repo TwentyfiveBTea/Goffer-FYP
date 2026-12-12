@@ -1,4 +1,5 @@
 <script setup>
+import MarkdownMessage from '@/components/MarkdownMessage.vue'
 import router from '@/router'
 import { useRoute } from 'vue-router'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
@@ -283,7 +284,7 @@ onUnmounted(() => {
                   </div>
                   <span class="talking-name">{{ msg.talkingName || 'AI面试官' }}</span>
                   <div class="content">
-                    <p>{{ msg.text }}</p>
+                    <MarkdownMessage :text="msg.text" />
                   </div>
                 </div>
                 <div class="user-talking" v-if="msg.role === 'user'">

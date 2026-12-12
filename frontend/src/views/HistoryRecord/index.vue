@@ -1,4 +1,5 @@
 <script setup>
+import MarkdownMessage from '@/components/MarkdownMessage.vue'
 import { ref, onMounted, nextTick, watch, computed } from 'vue'
 import originalSrc from '@/assets/send.png'
 import hoverSrc from '@/assets/send-active.png'
@@ -147,7 +148,7 @@ watch(
                 <div class="talking-icon"><img src="@/assets/sideBar-logoimg.jpg" alt="" /></div>
                 <div class="talking-name">{{ msg.talkingName || 'AI面试官' }}</div>
                 <div class="content">
-                  <p>{{ msg.text }}</p>
+                  <MarkdownMessage :text="msg.text" />
                 </div>
               </div>
               <div class="user-talking" v-if="msg.role === 'user'">

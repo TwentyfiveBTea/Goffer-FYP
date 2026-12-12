@@ -1,29 +1,14 @@
+import { maskMarkdownCode } from '@/utils/markdown'
 import { stripTechnicalPortraitFromScoreText } from '@/utils/interviewScoreDetail'
 
 /**
  * 从「总体评价 / 总体评价及建议」等标题处截断，用于面试回顾里把「总结」与前面过程分开渲染。
  */
 function findSummarySectionStartIndex(s) {
-  const patterns = [
-    /\n\s*#{0,6}\s*总体评价及建议\s*[:：]?\s*/,
-    /\n\s*#{0,6}\s*\*\*总体评价\*\*/,
-    /\n\s*\*\*总体评价\*\*/,
-    /\n\s*#{0,6}\s*总体评价\s*[:：]/,
-    /\n\s*总体评价\s*[:：]?\s*\n/,
-    /\n\s*总体评价\s*[:：]/,
-    /\n\s*#{0,6}\s*总体评价\s*\n/,
-    /^\s*#{0,6}\s*总体评价及建议\s*[:：]?\s*/,
-    /^\s*#{0,6}\s*\*\*总体评价\*\*/,
-    /^\s*\*\*总体评价\*\*/,
-    /^\s*#{0,6}\s*总体评价\s*[:：]/,
-    /^\s*总体评价\s*[:：]/,
-  ]
-  let best = -1
-  for (const re of patterns) {
-    const m = s.search(re)
-    if (m !== -1 && (best === -1 || m < best)) best = m
-  }
-  return best
+  if (!s.includes('总体评价')) return -1
+  return maskMarkdownCode(s).search(
+    /^[ \t]*#{0,6}[ \t]*(?:\*\*总体评价(?:及建议)?[:：]?\*\*|总体评价及建议|总体评价[ \t]*(?:[:：]|$))/m,
+  )
 }
 
 /**

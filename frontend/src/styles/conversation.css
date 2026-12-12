@@ -106,8 +106,6 @@
   max-width: 100%;
   min-width: 0;
   box-shadow: 0 4px 20px #12305904;
-}
-.talk-row p {
   font-size: 16px;
   line-height: 1.8;
   white-space: pre-wrap;
@@ -231,11 +229,9 @@
     width: 28px;
     height: 28px;
   }
-  .talk-row p {
+  .talk-row .content {
     font-size: 15px;
     line-height: 1.7;
-  }
-  .talk-row .content {
     padding: 12px 15px;
   }
   .chat-input-wrap {

@@ -1,4 +1,5 @@
 <script setup>
+import MarkdownMessage from '@/components/MarkdownMessage.vue'
 // import { useChatStore } from '@/stores/modules/chat'
 import * as echarts from 'echarts'
 import { ref, onMounted, onUnmounted, nextTick } from 'vue'
@@ -552,14 +553,16 @@ onUnmounted(() => {
                         <img src="@/assets/sideBar-logoimg.jpg" alt="" />
                       </div>
                       <div class="chat-sender">AI面试官</div>
-                      <div class="chat-text">{{ formatAiMessageText(msg.text) }}</div>
+                      <div class="chat-text">
+                        <MarkdownMessage :text="formatAiMessageText(msg.text)" />
+                      </div>
                     </div>
                     <div class="chat-right" v-if="msg.role === 'user'">
                       <div class="chat-right-head">
                         <div class="chat-sender">候选人-{{ row.candidateName || '用户' }}</div>
                         <div class="chat-ai-icon"><img src="@/assets/user.png" alt="" /></div>
                       </div>
-                      <div class="chat-text">{{ formatAiMessageText(msg.text) }}</div>
+                      <div class="chat-text">{{ msg.text }}</div>
                     </div>
                   </div>
                 </div>
@@ -700,7 +703,7 @@ h1 {
 }
 .chat-left {
   display: grid;
-  grid-template-columns: 30px 1fr;
+  grid-template-columns: 30px minmax(0, 1fr);
   align-items: center;
   gap: 6px 9px;
 }
@@ -733,6 +736,7 @@ h1 {
   grid-column: 2;
   justify-self: start;
   min-width: 0;
+  max-width: 100%;
 }
 .chat-right .chat-text {
   display: inline-block;

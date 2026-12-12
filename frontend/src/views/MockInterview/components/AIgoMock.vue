@@ -1,4 +1,5 @@
 <script setup>
+import MarkdownMessage from '@/components/MarkdownMessage.vue'
 import TrackPicker from '@/components/TrackPicker.vue'
 import VoiceControls from '@/components/VoiceControls.vue'
 import { ref, onMounted, nextTick, watch } from 'vue'
@@ -298,9 +299,7 @@ watch(
                     <div class="talking-icon"><img src="@/assets/sideBar-logoimg.jpg" /></div>
                     <span class="talking-name">{{ msg.talkingName || 'AI面试官' }}</span>
                     <div class="content">
-                      <p class="ai-msg-body">
-                        {{ formatAiMessageText(msg.text) }}
-                      </p>
+                      <MarkdownMessage :text="formatAiMessageText(msg.text)" />
                     </div>
                   </div>
                   <div class="user-talking" v-if="msg.role === 'user'">

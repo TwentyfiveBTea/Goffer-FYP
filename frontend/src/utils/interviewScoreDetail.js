@@ -1,3 +1,4 @@
+import { maskMarkdownCode } from '@/utils/markdown'
 import { getScoreDetail } from '@/apis/score'
 import { normalizeSessionIdParam, isPlaceholderSessionId } from '@/utils/sessionId'
 
@@ -60,48 +61,18 @@ export function formatScoreDetailPayload(raw) {
  * 兼容 Markdown 标题：`### 技术画像`、`### 总体评价` 等。
  */
 export function stripTechnicalPortraitFromScoreText(text) {
-  let s = String(text ?? '')
-  s = s.replace(/\*\*/g, '')
+  const s = String(text ?? '')
+  if (!s.includes('技术画像')) return s
+  const headings = maskMarkdownCode(s)
+  const start = headings.search(/^[ \t]*#{0,6}[ \t]*(?:\*\*)?技术画像/m)
+  if (start === -1) return s
 
-  const portraitHead = /\n\s*#{0,6}\s*技术画像\s*[:：]?/
-  const portraitHeadLineStart = /^#{0,6}\s*技术画像\s*[:：]?/m
-
-  let iPortrait = s.search(portraitHead)
-  if (iPortrait !== -1) {
-    iPortrait += 1
-  } else {
-    const at = s.search(portraitHeadLineStart)
-    if (at === -1) return s.trim()
-    iPortrait = at
-  }
-
-  const tail = s.slice(iPortrait)
-  const rel = (re) => {
-    const m = tail.search(re)
-    return m === -1 ? -1 : iPortrait + m
-  }
-
-  const sectionAfter = /\n\s*#{0,6}\s*(总体评价|优势分析|劣势分析|改进建议)\s*[:：]?/
-  const iOverall = rel(/\n\s*#{0,6}\s*总体评价\s*[:：]?/)
-  const iAdv = rel(/\n\s*#{0,6}\s*优势分析\s*[:：]?/)
-  const iWeak = rel(/\n\s*#{0,6}\s*劣势分析\s*[:：]?/)
-  const iImp = rel(/\n\s*#{0,6}\s*改进建议\s*[:：]?/)
-  const iAny = rel(sectionAfter)
-
-  const candidates = [iOverall, iAdv, iWeak, iImp, iAny]
-    .filter((i) => i !== -1)
-    .sort((a, b) => a - b)
-  if (candidates.length) {
-    const cutEnd = candidates[0]
-    return (s.slice(0, iPortrait) + s.slice(cutEnd)).replace(/\n{3,}/g, '\n\n').trim()
-  }
-
-  const glued = s.indexOf('总体评价', iPortrait + 3)
-  if (glued !== -1) {
-    return (s.slice(0, iPortrait) + s.slice(glued)).replace(/\n{3,}/g, '\n\n').trim()
-  }
-
-  return s.slice(0, iPortrait).trim()
+  const tail = headings.slice(start)
+  let end = tail.search(/^[ \t]*#{0,6}[ \t]*(?:\*\*)?(?:总体评价|优势分析|劣势分析|改进建议)/m)
+  // 兼容模型把总体评价紧接在分数后面、没有另起一行的情况。
+  if (end === -1) end = tail.search(/(?:\*\*)?总体评价/)
+  const before = s.slice(0, start).trimEnd()
+  return end === -1 ? before : [before, s.slice(start + end)].filter(Boolean).join('\n\n')
 }
 
 export async function fetchInterviewScoreDetailText(sessionId) {
