@@ -3,19 +3,23 @@ import { getAllChatTitles, getChatHistory } from '@/apis/chat'
 import router from '@/router'
 import { useChatStore } from '@/stores/modules/chat'
 import { normalizeSessionIdParam } from '@/utils/sessionId'
-import { ChatDotSquare, Plus, Search } from '@element-plus/icons-vue'
+import { ChatDotSquare, Plus, Search, Clock } from '@element-plus/icons-vue'
 import { onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import User from '@/components/User.vue'
+
+const historyOpen = ref(false)
 const route = useRoute()
 const chatStore = useChatStore()
 const keyword = ref('')
 const chatTitlesArray = ref([])
 function handleNewChat() {
+  historyOpen.value = false
   chatStore.createSession('新对话')
   router.push('/mock-interview')
 }
-function handleSearchWrap() {}
 function handleSelectSession(s) {
+  historyOpen.value = false
   const sid = normalizeSessionIdParam(s.sessionId ?? s.id)
   chatStore.currentSessionId = sid
   localStorage.setItem('currentSessionId', sid)
@@ -25,7 +29,7 @@ function handleSelectSession(s) {
   })
 }
 
-// 左侧「最近记录」：非面试表现回顾页拉取 getAllChatTitles（/goffer/get-title）
+// 历史抽屉「最近记录」：非面试表现回顾页拉取 getAllChatTitles（/goffer/get-title）
 async function fetchChatTitles() {
   if (route.path === '/interview-review') return
   try {
@@ -106,297 +110,247 @@ function onPickSearchResult(row) {
   handleSelectSession(row)
   searchPanelVisible.value = false
 }
-onMounted(() => {
-  fetchChatTitles()
-  const buttons = document.querySelectorAll('.sidebar-actions button')
-  watch(
-    () => route.path,
-    (newPath) => {
-      fetchChatTitles()
-      if (newPath === '/') {
-        buttons.forEach((btn) => btn.classList.remove('selected'))
-      }
-    },
-  )
-})
+onMounted(fetchChatTitles)
+watch(
+  () => route.path,
+  () => {
+    historyOpen.value = false
+    fetchChatTitles()
+  },
+)
 </script>
 
 <template>
-  <el-row class="home-page">
-    <el-col class="sideBar" :span="5">
-      <!-- 面试表现回顾：侧栏 Logo/标题/新对话/搜索 均不展示（与「最近记录」一致） -->
-      <div v-if="route.path !== '/interview-review'" class="sideBarHeader">
-        <img src="@/assets/sideBar-logoimg.jpg" alt="Logo" />
-        <h1>Goffer</h1>
-      </div>
-      <div v-if="route.path !== '/interview-review'" class="sidebar-actions">
-        <button type="button" class="btn-new-chat" @click="handleNewChat">
-          <Plus class="icon-plus" style="width: 1em; height: 1em" />
-          <span class="newChat">新对话</span>
-        </button>
-
-        <div class="search-wrap" @click.stop="handleSearchWrap">
-          <Search class="icon-search" style="width: 1em; height: 1em" />
-          <!-- @input="searchChatHistory(keyword)" -->
-          <input
-            v-model="keyword"
-            type="text"
-            class="search-input"
-            placeholder="搜索对话"
-            @input="onSearchInput"
-            @focus="onSearchFocus"
-          />
-
-          <div v-show="searchPanelVisible && keyword.trim()" class="search-results-panel">
-            <div class="search-results-header">
-              <span v-if="searchLoading">搜索中…</span>
-              <span v-else>
-                {{ searchResultList.length }} 条与「{{ keyword.trim() }}」相符的搜索结果
-              </span>
-            </div>
-            <ul class="search-results-list">
-              <li
-                v-for="(row, idx) in searchResultList"
-                :key="row.sessionId ?? row.id ?? idx"
-                class="search-result-row"
-                @click="onPickSearchResult(row)"
-              >
-                <span class="search-result-snippet">{{ row.title || '（无标题）' }}</span>
-                <span class="search-result-time">{{ formatSessionTime(row.createTime) }}</span>
-              </li>
-              <li
-                v-if="!searchLoading && searchResultList.length === 0"
-                class="search-result-empty"
-              >
-                暂无匹配会话
-              </li>
-            </ul>
-          </div>
-        </div>
-      </div>
-      <!-- 面试表现回顾页不展示侧栏「最近记录」（与搜索区一致，避免第二张侧栏图内容出现） -->
-      <div v-if="route.path !== '/interview-review'" class="recent-section">
-        <h3 class="recent-title">最近记录</h3>
-        <ul class="session-list">
-          <li
-            v-for="s in chatTitlesArray"
-            :key="s.sessionId"
-            class="session-item"
-            :class="{
-              active:
-                normalizeSessionIdParam(chatStore.currentSessionId) ===
-                normalizeSessionIdParam(s.sessionId ?? s.id),
-            }"
-            @click="handleSelectSession(s)"
-          >
-            <ChatDotSquare style="width: 1em; height: 1em; margin-left: 10px" />
-            <span class="session-title">{{ s.title }}</span>
-          </li>
-        </ul>
-      </div>
-    </el-col>
-    <el-col class="chatArea" :span="17" :offset="2">
-      <router-view />
-    </el-col>
-  </el-row>
+  <header class="app-header">
+    <RouterLink to="/" class="brand">
+      <img src="@/assets/sideBar-logoimg.jpg" alt="" />Goffer
+    </RouterLink>
+    <nav class="glass" aria-label="主导航">
+      <RouterLink
+        to="/"
+        :class="{
+          current: ['/', '/mock-interview', '/llm-mock', '/aigo-mock'].includes(route.path),
+        }"
+        >首页</RouterLink
+      >
+      <RouterLink
+        to="/home-mock-chat"
+        :class="{ current: route.name === 'homeAiMockChat' || route.name === 'historyDialog' }"
+        >自由对话</RouterLink
+      >
+      <RouterLink to="/interview-review" active-class="current">面试回顾</RouterLink>
+    </nav>
+    <div class="tools">
+      <button
+        v-if="route.path !== '/interview-review'"
+        class="history-toggle"
+        @click="historyOpen = true"
+      >
+        <el-icon :size="20"><Clock /></el-icon>历史
+      </button>
+      <User />
+    </div>
+  </header>
+  <el-drawer
+    v-model="historyOpen"
+    title="历史记录"
+    size="min(390px, 94vw)"
+    class="history-drawer"
+    append-to-body
+  >
+    <button type="button" class="new-chat" @click="handleNewChat()">
+      <el-icon><Plus /></el-icon>新对话
+    </button>
+    <label class="search-wrap">
+      <el-icon><Search /></el-icon>
+      <input
+        v-model="keyword"
+        type="search"
+        placeholder="搜索对话"
+        aria-label="搜索对话"
+        @input="onSearchInput"
+        @focus="onSearchFocus"
+      />
+    </label>
+    <section v-if="keyword.trim() && (searchLoading || searchPanelVisible)">
+      <h3>{{ searchLoading ? '搜索中…' : '搜索结果 · ' + searchResultList.length }}</h3>
+      <button
+        v-for="(row, i) in searchResultList"
+        :key="row.sessionId ?? row.id ?? i"
+        class="session-item"
+        @click="onPickSearchResult(row)"
+      >
+        <span>{{ row.title || '（无标题）' }}</span>
+        <small>{{ formatSessionTime(row.createTime) }}</small>
+      </button>
+      <p v-if="!searchLoading && !searchResultList.length">暂无匹配会话</p>
+    </section>
+    <section v-else>
+      <h3>最近记录</h3>
+      <button
+        v-for="s in chatTitlesArray"
+        :key="s.sessionId"
+        class="session-item"
+        :class="{
+          active:
+            normalizeSessionIdParam(chatStore.currentSessionId) ===
+            normalizeSessionIdParam(s.sessionId ?? s.id),
+        }"
+        @click="handleSelectSession(s)"
+      >
+        <el-icon><ChatDotSquare /></el-icon><span>{{ s.title }}</span>
+      </button>
+      <p v-if="!chatTitlesArray.length">暂无对话记录</p>
+    </section>
+  </el-drawer>
+  <main class="app-main"><RouterView /></main>
 </template>
-<style lang="less" scoped>
-a {
-  text-decoration: none;
+
+<style scoped>
+.app-header {
+  position: relative;
+  z-index: 5;
+  height: var(--top-height);
+  width: min(1240px, 91%);
+  margin: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
-li {
-  list-style: none;
+nav {
+  display: flex;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px;
+  gap: 2px;
+  border-radius: 60px;
 }
-.home-page {
-  margin: 0 auto;
-  min-height: 100vh;
-  max-width: 1200px;
+nav a {
+  padding: 10px 24px;
+  border-radius: 40px;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+  transition: background-color 0.2s;
+}
+nav a:hover {
+  background: var(--blue-soft);
+}
+nav .current,
+nav .current:hover {
+  background: var(--ink);
+  color: white;
+  box-shadow: 0 3px 9px #16243c12;
+}
+.tools,
+.history-toggle,
+.new-chat,
+.session-item,
+.search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.tools {
+  gap: 18px;
+}
+.history-toggle {
+  font-size: 14px;
+  min-height: 40px;
+  gap: 6px;
+}
+.history-toggle:hover {
+  color: var(--blue);
+}
+.app-main {
+  width: min(1080px, 91%);
+  margin: auto;
+}
+:global(.history-drawer.el-drawer) {
+  border-radius: 26px 0 0 26px;
+  background: rgba(250, 252, 255, 0.97);
+  --el-drawer-padding-primary: 24px;
+}
+:global(.history-drawer .el-drawer__header) {
+  margin-bottom: 0;
+  color: var(--ink);
+  font-weight: 600;
+}
+.new-chat,
+.search-wrap {
+  width: 100%;
+  border-radius: 16px;
+  padding: 13px 16px;
+  background: white;
+  border: 1px solid var(--line);
+}
+.new-chat {
+  justify-content: center;
+  background: var(--ink);
+  color: white;
+  margin-bottom: 14px;
+}
+.search-wrap:focus-within {
+  border-color: var(--blue);
+}
+input {
+  width: 100%;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: none;
+}
+h3 {
+  font-size: 13px;
+  margin: 27px 10px 10px;
+  color: var(--muted);
+}
+.session-item {
+  width: 100%;
+  padding: 13px 12px;
+  text-align: left;
+  border-radius: 12px;
+}
+.session-item span {
+  flex: 1;
   overflow: hidden;
-  .sideBar {
-    position: relative;
-    background-color: rgba(249, 250, 251);
-    height: 100%;
-    .sideBarHeader {
-      display: flex;
-      width: 100%;
-      height: 100px;
-      img {
-        margin: 20px;
-        width: 40px;
-        height: 40px;
-        border-radius: 50%;
-      }
-      h1 {
-        position: relative;
-        top: -5px;
-        text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
-      }
-    }
-    .sidebar-actions {
-      width: 100%;
-      // height: 150px;
-
-      .btn-new-chat {
-        display: flex;
-        align-items: center;
-        padding-left: 20px;
-        margin-left: 10px;
-        width: 90%;
-        height: 50px;
-        border-radius: 10px;
-        border: 1px solid gainsboro;
-        background-color: #fff;
-        .newChat {
-          color: rgba(130, 130, 130);
-          margin-left: 10px;
-          font-size: 14px;
-        }
-      }
-
-      .btn-new-chat:hover {
-        background-color: black;
-        color: white;
-        cursor: pointer;
-      }
-
-      .search-wrap {
-        position: relative;
-        margin-left: 10px;
-        margin-top: 20px;
-        width: 90%;
-        height: 50px;
-        background-color: #fff;
-        border: 1px solid gainsboro;
-        border-radius: 10px;
-        .icon-search {
-          position: absolute;
-          left: 15px;
-          top: 50%;
-          transform: translateY(-50%);
-        }
-        .search-input {
-          position: absolute;
-          left: 40px;
-          top: 0px;
-          width: 240px;
-          height: 100%;
-          border: none;
-          outline: none;
-          background-color: transparent;
-        }
-
-        .search-results-panel {
-          position: absolute;
-          left: 0;
-          top: calc(100% + 6px);
-          width: 320px;
-          max-height: 360px;
-          z-index: 300;
-          background: #fff;
-          border: 1px solid #e5e7eb;
-          border-radius: 10px;
-          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
-          overflow: hidden;
-          display: flex;
-          flex-direction: column;
-        }
-        .search-results-header {
-          padding: 10px 12px;
-          font-size: 13px;
-          color: #6b7280;
-          border-bottom: 1px solid #f3f4f6;
-          flex-shrink: 0;
-        }
-        .search-results-list {
-          margin: 0;
-          padding: 0;
-          list-style: none;
-          overflow-y: auto;
-          max-height: 300px;
-        }
-        .search-result-row {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 12px;
-          padding: 10px 12px;
-          cursor: pointer;
-          border-bottom: 1px solid #f9fafb;
-          &:hover {
-            background: #f9fafb;
-          }
-        }
-        .search-result-snippet {
-          flex: 1;
-          min-width: 0;
-          font-size: 14px;
-          color: #111827;
-          overflow: hidden;
-          text-overflow: ellipsis;
-          display: -webkit-box;
-          -webkit-line-clamp: 2;
-          line-clamp: 2;
-          -webkit-box-orient: vertical;
-        }
-        .search-result-time {
-          flex-shrink: 0;
-          font-size: 12px;
-          color: #9ca3af;
-          white-space: nowrap;
-        }
-        .search-result-empty {
-          padding: 16px 12px;
-          font-size: 13px;
-          color: #9ca3af;
-          text-align: center;
-        }
-      }
-
-      button.selected {
-        background-color: black;
-        color: white;
-      }
-    }
-    .recent-section {
-      width: 100%;
-      .recent-title {
-        margin-left: 20px;
-        margin-top: 20px;
-        font-size: 16px;
-        color: rgba(130, 130, 130);
-      }
-      .session-list {
-        width: 100%;
-        height: 250px;
-        overflow: auto;
-        li {
-          position: relative;
-          left: -20px;
-          margin-top: 10px;
-          height: 40px;
-          cursor: pointer;
-
-          span {
-            padding-left: 10px;
-            font-size: 16px;
-            color: black;
-          }
-        }
-      }
-      .session-list::-webkit-scrollbar {
-        width: 2px; /* 滚动条的宽度 */
-        height: 2px; /* 水平滚动条的高度 */
-        background-color: transparent; /* 使背景透明 */
-      }
-
-      .session-list::-webkit-scrollbar-track {
-        background-color: transparent; /* 使轨道背景透明 */
-      }
-    }
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-item:hover,
+.session-item.active {
+  color: var(--blue);
+  background: var(--blue-soft);
+}
+small,
+p {
+  color: var(--muted);
+}
+p {
+  text-align: center;
+  margin-top: 36px;
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  nav a {
+    padding: 9px 15px;
   }
-
-  .chatArea {
-    height: 100%;
+}
+@media (max-width: 660px) {
+  .app-header {
+    align-items: flex-start;
+    padding-top: 16px;
+  }
+  nav {
+    top: 69px;
+  }
+  nav a {
+    padding: 8px 16px;
+    font-size: 13px;
+  }
+  .tools {
+    gap: 12px;
   }
 }
 </style>

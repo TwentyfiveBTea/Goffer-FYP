@@ -1,4 +1,5 @@
 <script setup>
+import InfinityRibbon from '@/components/InfinityRibbon.vue'
 import { ref } from 'vue'
 import router from '@/router'
 import { ElForm, ElInput, ElButton, ElMessage } from 'element-plus'
@@ -83,169 +84,119 @@ const dologin = async () => {
 </script>
 
 <template>
-  <div class="app">
-    <div class="page-wrapper">
-      <!-- 顶部 Logo 和标语 -->
-      <h1 class="logo">Goffer</h1>
-      <div class="tagline">Go for it, get the Offer!</div>
-      <!-- 标题区 -->
-      <div class="title">登录 / 注册</div>
-      <div class="subtitle">使用你的邮箱账号登录或注册 Goffer AI</div>
-      <!-- 表单 -->
-      <el-form class="form" :model="formModel" ref="form" :rules="rules">
-        <el-form-item prop="email">
-          <!-- 邮箱 -->
-          <el-input
-            v-model="formModel.email"
-            size="large"
-            style="height: 60px; border-radius: 10px"
-            placeholder="name@company.com"
-            required
-          />
-        </el-form-item>
-        <!-- 验证码   -->
-        <el-form-item prop="code">
-          <el-input
-            v-model="formModel.code"
-            size="large"
-            style="height: 60px; border-radius: 10px; margin-top: 20px"
-            placeholder="请输入验证码"
-            required
-          />
-        </el-form-item>
-        <el-button
-          type="default"
-          class="getcode"
-          :disabled="isSending || countdown > 0"
-          @click="getCodeNum"
+  <main class="login">
+    <div class="brand"><img src="@/assets/sideBar-logoimg.jpg" alt="" />Goffer</div>
+    <InfinityRibbon />
+    <h1>登录或注册 Goffer</h1>
+    <p>用邮箱验证码开启你的 AI 模拟面试</p>
+    <el-form class="form" :model="formModel" ref="form" :rules="rules">
+      <el-form-item prop="email">
+        <el-input
+          v-model="formModel.email"
+          type="email"
+          autocomplete="email"
+          aria-label="邮箱地址"
+          placeholder="邮箱地址"
+          required
+        />
+      </el-form-item>
+      <el-form-item prop="code">
+        <el-input
+          v-model="formModel.code"
+          autocomplete="one-time-code"
+          inputmode="numeric"
+          aria-label="邮箱验证码"
+          placeholder="6 位验证码"
+          required
         >
-          <span v-if="countdown > 0"> {{ countdown }}s 后重试 </span>
-          <span v-else> 获取验证码 </span>
-        </el-button>
-
-        <!-- 登录 / 注册 按钮 -->
-        <el-button @click="dologin" class="login-register"> 登录 / 注册 </el-button>
-      </el-form>
-      <!-- 底部链接 -->
-      <div class="footer">
-        <div class="footer-links">
-          <a href="#">服务条款</a>
-          <a href="#">隐私政策</a>
-        </div>
-        <div class="copyright">© 2024 Mobius AI Interview Assistant. All rights reserved.</div>
-      </div>
-    </div>
-  </div>
+          <template #suffix>
+            <el-button
+              link
+              type="primary"
+              class="getcode"
+              :disabled="isSending || countdown > 0"
+              @click="getCodeNum"
+            >
+              {{ countdown > 0 ? countdown + 's 后重试' : '获取验证码' }}
+            </el-button>
+          </template>
+        </el-input>
+      </el-form-item>
+      <el-button @click="dologin" class="action-primary login-register">登录 / 注册</el-button>
+    </el-form>
+    <footer><a href="#">服务条款</a><a href="#">隐私政策</a><span>© Goffer</span></footer>
+  </main>
 </template>
-
-<style lang="less" scoped>
+<style scoped>
+.login {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: 90px 5% 80px;
+  position: relative;
+}
+.brand {
+  position: absolute;
+  top: 26px;
+  left: max(4.5%, (100% - 1240px)/2);
+}
+.ribbon {
+  max-width: min(345px, 42vh);
+  margin-bottom: 22px;
+}
+h1 {
+  font-size: clamp(28px, 3.3vw, 40px);
+  letter-spacing: -0.04em;
+}
+p {
+  margin: 12px 0 30px;
+  color: var(--muted);
+  text-align: center;
+}
+.form {
+  width: min(100%, 395px);
+}
+.el-form-item {
+  margin-bottom: 24px;
+}
 :deep(.el-input__wrapper) {
-  border: 1px solid #0c0c0c;
+  padding: 0 18px;
+  border-radius: 17px;
+  background: var(--surface);
+  box-shadow:
+    inset 0 0 0 1px #cdd9eb,
+    var(--shadow);
 }
 :deep(.el-input__wrapper.is-focus) {
-  border: 2px solid #0c0c0c;
-  box-shadow: 0 0 0 1px #0c0c0c10;
+  box-shadow:
+    inset 0 0 0 1px var(--blue),
+    0 0 0 4px #0675eb0f;
 }
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-.app {
-  display: flex;
-  align-items: center;
-  min-height: 100vh;
-}
-.page-wrapper {
-  position: relative;
-  margin: 0 auto;
-  width: 500px;
-  height: 700px;
-}
-.logo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 72px;
-  font-weight: bold;
-  letter-spacing: 0.02em;
-  margin-bottom: 4px;
-  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
-}
-.tagline {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  font-size: 18px;
-  color: rgba(170, 176, 186);
-}
-.title {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  font-size: 28px;
-  font-weight: 600;
-  margin-top: 40px;
-}
-.subtitle {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  margin-top: 10px;
+:deep(.el-input__inner) {
+  height: 56px;
   font-size: 16px;
-  color: rgba(125, 125, 125);
 }
-
-.form {
-  position: relative;
-  margin-top: 30px;
-  display: flex;
-  flex-direction: column;
-
-  .getcode {
-    position: absolute;
-    right: 30px;
-    top: 95px;
-    font-size: 16px;
-    color: black;
-    cursor: pointer;
-  }
-  :deep(.getcode) {
-    background: none;
-    border: none;
-  }
-
-  .login-register {
-    margin-top: 20px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 100%;
-    height: 60px;
-    border-radius: 20px;
-    background-color: #0c0c0c;
-    color: white;
-    font-size: 16px;
-  }
+:deep(.el-form-item__error) {
+  padding-left: 12px;
 }
-.footer {
+.getcode {
+  font-size: 14px;
+}
+.login-register {
+  width: 100%;
+  margin-top: 4px;
+}
+footer {
   position: absolute;
-  bottom: 20px;
-  left: 50px;
-  .footer-links {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    a {
-      margin-right: 20px;
-      color: rgba(170, 176, 186);
-      text-decoration: none;
-      font-size: 14px;
-    }
-  }
-  .copyright {
-    color: rgba(170, 176, 186);
-    font-size: 14px;
-  }
+  bottom: 24px;
+  color: var(--muted);
+  display: flex;
+  gap: 18px;
+  font-size: 13px;
+}
+footer a:hover {
+  color: var(--blue);
 }
 </style>

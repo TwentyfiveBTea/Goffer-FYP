@@ -16,13 +16,13 @@ const { userEmail: userEmailRef } = storeToRefs(userStore)
 /** 与登录页一致：展示已持久化的登录邮箱；无则占位提示 */
 const username = computed(() => {
   const u = userStore.username
-  return u && String(u).trim() ? String(u).trim() : 'Alex Chen'
+  return u && String(u).trim() ? String(u).trim() : 'Goffer 用户'
 })
 const email = computed(() => {
   const e = userEmailRef.value
   return e && String(e).trim() ? String(e).trim() : ''
 })
-const emailDisplay = computed(() => email.value || 'alex.chen@examle.com')
+const emailDisplay = computed(() => email.value || '添加邮箱')
 const emailDialogVisible = ref(false)
 const emailFormNew = ref('')
 const emailFormCode = ref('')
@@ -207,9 +207,23 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <div class="user">
-    <img src="/src/assets/user.png" @click.stop="handleUserInformation" />
-    <div class="userInformation" v-show="isVisible" ref="userInfo" @click.stop="handleInnerClick">
+  <div class="user" @keydown.esc="isVisible = false">
+    <button
+      type="button"
+      class="profile-trigger"
+      aria-label="个人信息"
+      :aria-expanded="isVisible"
+      @click.stop="handleUserInformation"
+    >
+      <img v-if="imgUrl" :src="imgUrl" alt="" />
+      <span v-else>{{ username.slice(0, 1).toUpperCase() }}</span>
+    </button>
+    <div
+      class="userInformation glass"
+      v-show="isVisible"
+      ref="userInfo"
+      @click.stop="handleInnerClick"
+    >
       <div class="content-wrapper">
         <el-upload
           ref="uploadRef"
@@ -228,7 +242,7 @@ onBeforeUnmount(() => {
           <img
             v-else
             class="avatar"
-            src="/src/assets/user.png"
+            src="@/assets/user.png"
             alt="头像"
             @click.stop="openAvatarPicker"
           />
@@ -237,24 +251,24 @@ onBeforeUnmount(() => {
         <div class="userEmail" @click.stop="reviseEmail">{{ emailDisplay }}</div>
         <div class="userInfoRevise">
           <button class="reviseName" @click="reviseName">
-            <img src="/src/assets/reviseName.png" />修改用户名
+            <img src="@/assets/reviseName.png" />修改用户名
           </button>
           <button class="reviseAvatar" @click.stop="openAvatarPicker">
-            <img src="/src/assets/reviseAvatar.png" />修改头像
+            <img src="@/assets/reviseAvatar.png" />修改头像
           </button>
           <button class="reviseEmail" @click.stop="reviseEmail">
-            <img src="/src/assets/email.png" />修改邮箱
+            <img src="@/assets/email.png" />修改邮箱
           </button>
         </div>
         <button class="logOut" @click.stop="logOut">
-          <img src="/src/assets/logOut.png" />退出登录
+          <img src="@/assets/logOut.png" />退出登录
         </button>
         <p>隐私权政策 · 服务条款</p>
       </div>
       <el-dialog
         v-model="emailDialogVisible"
         title="修改邮箱"
-        width="320px"
+        width="400px"
         class="email-revise-dialog"
         append-to-body
         destroy-on-close
@@ -290,128 +304,110 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
-<style lang="less" scoped>
-* {
-  padding: 0;
-  margin: 0;
-}
+<style scoped>
 .user {
   position: relative;
-  width: 50px;
-  height: 50px;
-
-  img {
-    width: 50px;
-    height: 50px;
-    border-radius: 50%;
-  }
-  .userInformation {
-    position: absolute;
-    top: 65px;
-    left: -200px;
-    width: 240px;
-    min-height: 400px;
-    overflow: visible;
-    border-radius: 20px;
-    border: 1px solid gainsboro;
-    background-color: #fff;
-    z-index: 100;
-    .avatar-uploader {
-      :deep(.avatar) {
-        margin-left: 90px;
-        margin-top: 30px;
-        width: 60px;
-        height: 60px;
-        border-radius: 50%;
-        display: block;
-      }
-    }
-    .userName {
-      display: flex;
-      justify-content: center;
-      width: 100%;
-      height: 40px;
-      font-weight: 700;
-      align-items: center;
-    }
-    .userEmail {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      color: gray;
-      font-size: 14px;
-      cursor: pointer;
-    }
-    .userInfoRevise {
-      margin-top: 30px;
-      width: 100%;
-      height: 120px;
-      border-top: 0.5px solid rgb(184, 181, 181);
-
-      button {
-        display: flex;
-        align-items: center;
-        width: 100%;
-        height: 40px;
-        border: none;
-        background-color: #fff;
-        color: rgb(48, 48, 48);
-        cursor: pointer;
-        img {
-          margin-right: 10px;
-          width: 20px;
-          height: 20px;
-        }
-      }
-    }
-  }
-  .logOut {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 100%;
-    height: 80px;
-    background-color: rgb(248, 250, 252);
-    color: rgb(207, 45, 48);
-    font-weight: 500;
-    border: none;
-    cursor: pointer;
-    padding: 0;
-    img {
-      width: 20px;
-      height: 20px;
-    }
-  }
-  p {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: rgb(143, 142, 142);
-    font-size: 10px;
-  }
 }
-
-.email-revise-form {
+.profile-trigger,
+.profile-trigger img {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.profile-trigger {
+  background: linear-gradient(135deg, #cfe8ff, #ece4ff);
+  color: #294965;
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 2px white,
+    0 0 0 1px var(--line);
+}
+.userInformation {
+  position: absolute;
+  top: 54px;
+  right: 0;
+  width: min(288px, 90vw);
+  border-radius: 26px;
+  padding: 22px 14px 14px;
+  background-color: #fffffff2;
+  max-height: calc(100dvh - 90px);
+  overflow: auto;
+}
+.content-wrapper {
+  text-align: center;
+}
+.avatar {
+  width: 58px;
+  height: 58px;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+.userName {
+  font-size: 18px;
+  font-weight: 600;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.userEmail {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.userInfoRevise {
+  border-block: 1px solid var(--line);
+  padding: 8px 0;
+  margin: 18px 0 8px;
+}
+.userInformation button {
+  width: 100%;
   display: flex;
-  flex-direction: column;
-  gap: 16px;
-  .field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    label {
-      font-size: 13px;
-      color: #606266;
-    }
-  }
-  .email-code-row {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    :deep(.el-input) {
-      flex: 1;
-      min-width: 0;
-    }
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 13px;
+  font-size: 14px;
+}
+.userInformation button:hover {
+  background: var(--blue-soft);
+}
+.userInformation button img {
+  width: 19px;
+  height: 19px;
+  object-fit: contain;
+}
+.logOut {
+  color: #c12835;
+}
+p {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 10px;
+}
+.field {
+  margin: 12px 0 16px;
+}
+.field label {
+  display: block;
+  margin-bottom: 6px;
+}
+.email-code-row {
+  display: flex;
+  gap: 8px;
+}
+.field :deep(.el-input__wrapper),
+.field .el-button {
+  min-height: 42px;
+}
+@media (max-width: 660px) {
+  .profile-trigger,
+  .profile-trigger img {
+    width: 36px;
+    height: 36px;
   }
 }
 </style>
