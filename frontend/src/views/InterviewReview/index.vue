@@ -1,6 +1,4 @@
 <script setup>
-import User from '@/components/User.vue'
-import { Operation } from '@element-plus/icons-vue'
 // import { useChatStore } from '@/stores/modules/chat'
 import * as echarts from 'echarts'
 import { ref, onMounted, onUnmounted, nextTick } from 'vue'
@@ -206,9 +204,9 @@ function formatAxisLabel(t) {
 }
 
 const GROWTH_LINE_COLORS = [
-  '#ec5b13',
-  '#1f2937',
-  '#3b82f6',
+  '#0074df',
+  '#675dd1',
+  '#00a3a1',
   '#9ca3af',
   '#10b981',
   '#8b5cf6',
@@ -282,6 +280,7 @@ function buildGrowthOptionFromApi(list) {
     color: GROWTH_LINE_COLORS,
     tooltip: { trigger: 'axis' },
     legend: {
+      type: 'scroll',
       right: 16,
       top: 0,
       data: legendData,
@@ -333,9 +332,10 @@ function initGrowthChart() {
   const growthMysql = [45, 48, 52, 56, 60, 65, 72, 78]
   growthChart.setOption(
     {
-      color: ['#ec5b13', '#1f2937', '#3b82f6', '#9ca3af'],
+      color: ['#0074df', '#675dd1', '#00a3a1', '#9ca3af'],
       tooltip: { trigger: 'axis' },
       legend: {
+        type: 'scroll',
         right: 16,
         top: 0,
         data: ['总分', 'Java 集合', 'Java 并发', 'MySQL'],
@@ -367,8 +367,8 @@ function initGrowthChart() {
           data: growthTotal,
           symbol: 'circle',
           symbolSize: 8,
-          lineStyle: { width: 3, color: '#ec5b13' },
-          itemStyle: { color: '#ec5b13' },
+          lineStyle: { width: 3, color: '#0074df' },
+          itemStyle: { color: '#0074df' },
         },
         {
           name: 'Java 集合',
@@ -377,8 +377,8 @@ function initGrowthChart() {
           data: growthJavaCollection,
           symbol: 'circle',
           symbolSize: 5,
-          lineStyle: { width: 2, color: '#1f2937' },
-          itemStyle: { color: '#1f2937' },
+          lineStyle: { width: 2, color: '#675dd1' },
+          itemStyle: { color: '#675dd1' },
         },
         {
           name: 'Java 并发',
@@ -387,8 +387,8 @@ function initGrowthChart() {
           data: growthJavaConcurrent,
           symbol: 'circle',
           symbolSize: 5,
-          lineStyle: { width: 2, color: '#3b82f6' },
-          itemStyle: { color: '#3b82f6' },
+          lineStyle: { width: 2, color: '#00a3a1' },
+          itemStyle: { color: '#00a3a1' },
         },
         {
           name: 'MySQL',
@@ -435,25 +435,23 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="content-wrapper">
+  <div class="review">
     <div class="header" ref="header">
-      <h3>面试表现回顾</h3>
-      <User class="userComponent" />
+      <h1>面试表现回顾</h1>
     </div>
-    <div class="clear"></div>
 
     <div class="inter-performance">
       <!-- 左侧：平均面试得分 -->
       <div class="score-card">
         <div class="card-title">平均面试得分</div>
-        <div class="cricle-wrap">
+        <div class="circle-wrap">
           <el-progress
             type="circle"
             :percentage="avgScroe"
             :stroke-width="12"
             :width="160"
             :show-text="false"
-            color="#ec5b13"
+            color="#0074df"
           />
           <div class="circle-text">{{ avgScroe }}分</div>
         </div>
@@ -465,6 +463,7 @@ onUnmounted(() => {
         </div>
 
         <div class="list-detail">
+          <p class="empty" v-if="!scoreCategoryList.length">暂无分项得分</p>
           <div class="tech-list" v-for="item in scoreCategoryList" :key="item.category">
             <div class="tech-item">
               <div class="tech-name">{{ item.category }}</div>
@@ -474,7 +473,7 @@ onUnmounted(() => {
                 :stroke-width="10"
                 :show-text="false"
                 class="tech-progress"
-                color="#000"
+                color="#3489ee"
               />
             </div>
           </div>
@@ -487,12 +486,17 @@ onUnmounted(() => {
       <div class="growth-card">
         <div class="growth-card-head">
           <div class="growth-title-wrap">
-            <span class="growth-title-bar" aria-hidden="true"></span>
             <h4 class="growth-title">能力成长曲线</h4>
           </div>
         </div>
         <div ref="growthChartRef" class="growth-chart" />
-        <p class="growth-footer">基于最近 8 场面试表现的成长趋势</p>
+        <p class="growth-footer">
+          {{
+            AbilityGrowthCurveList.length
+              ? '基于最近 8 场面试表现的成长趋势'
+              : '示例曲线 · 暂无个人成长数据'
+          }}
+        </p>
       </div>
     </div>
 
@@ -501,10 +505,10 @@ onUnmounted(() => {
       <div class="history-card">
         <div class="history-header">
           <div class="history-title"><h4>模拟面试历史</h4></div>
-          <el-icon class="history-icon" :size="20"><Operation /></el-icon>
         </div>
         <el-table
           class="history-table"
+          empty-text="暂无面试记录"
           :data="interviewHistoryData"
           row-key="sessionId"
           @expand-change="onInterviewExpandChange"
@@ -527,7 +531,7 @@ onUnmounted(() => {
               </div>
             </template>
           </el-table-column>
-          <el-table-column type="expand" label="查看详情" width="110" align="center">
+          <el-table-column type="expand" label="详情" fixed="right" width="66" align="center">
             <template #default="{ row }">
               <div class="history-chat-area">
                 <div v-if="expandInterviewLoading[String(row.sessionId)]" class="chat-empty">
@@ -544,14 +548,16 @@ onUnmounted(() => {
                     :class="msg.role"
                   >
                     <div class="chat-left" v-if="msg.role === 'ai'">
-                      <div class="chat-ai-icon"><img src="/src/assets/ai-talking-logo.png" /></div>
+                      <div class="chat-ai-icon">
+                        <img src="@/assets/sideBar-logoimg.jpg" alt="" />
+                      </div>
                       <div class="chat-sender">AI面试官</div>
                       <div class="chat-text">{{ formatAiMessageText(msg.text) }}</div>
                     </div>
                     <div class="chat-right" v-if="msg.role === 'user'">
                       <div class="chat-right-head">
                         <div class="chat-sender">候选人-{{ row.candidateName || '用户' }}</div>
-                        <div class="chat-ai-icon"><img src="/src/assets/user.png" alt="" /></div>
+                        <div class="chat-ai-icon"><img src="@/assets/user.png" alt="" /></div>
                       </div>
                       <div class="chat-text">{{ formatAiMessageText(msg.text) }}</div>
                     </div>
@@ -567,498 +573,209 @@ onUnmounted(() => {
   </div>
 </template>
 
-<style lang="less" scoped>
-.content-wrapper {
-  margin-top: -10px;
-  .header {
-    position: fixed;
-    width: 850px;
-    height: 50px;
-    background-color: #fff;
-    z-index: 10;
+<style scoped>
+.review {
+  padding: 22px 0 60px;
+  max-width: 1020px;
+  margin: auto;
+}
+h1 {
+  font-size: clamp(28px, 3vw, 40px);
+  margin-bottom: 26px;
+}
+.inter-performance {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: 20px;
+}
+.score-card,
+.detail-card,
+.growth-card,
+.history-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 26px 30px;
+  border-radius: 26px;
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+.card-title,
+.detail-score,
+.review h4 {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.score-card {
+  text-align: center;
+}
+.circle-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-top: 21px;
+}
+.circle-text {
+  position: absolute;
+  font-size: 32px;
+  letter-spacing: -0.045em;
+  font-weight: 650;
+}
+.list-detail {
+  margin-top: 15px;
+  max-height: 184px;
+  overflow: auto;
+  padding-right: 8px;
+}
+.tech-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px;
+  font-size: 14px;
+  align-items: center;
+  padding: 3px 0 7px;
+}
+.tech-name {
+  overflow-wrap: anywhere;
+}
+.tech-percent {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.tech-progress {
+  grid-column: 1/-1;
+}
+.growth-card,
+.history-card {
+  margin-top: 20px;
+}
+.growth-chart {
+  height: clamp(235px, 32vh, 330px);
+  margin-top: 22px;
+}
+.growth-footer,
+.empty,
+.chat-empty {
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  margin-top: 12px;
+}
+.empty {
+  padding: 50px 0;
+}
+.history-table {
+  margin-top: 18px;
+  --el-table-header-bg-color: #f4f7fb;
+  --el-table-border-color: var(--line);
+  --el-table-row-hover-bg-color: #f7fbff;
+}
+.history-table :deep(.el-table__cell) {
+  padding: 13px 0;
+}
+.part-scores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.history-score {
+  padding: 3px 10px;
+  background: var(--blue-soft);
+  color: #15569d;
+  border-radius: 16px;
+  font-size: 12px;
+}
+.history-chat-area {
+  max-width: min(880px, calc(91vw - 100px));
+  position: sticky;
+  left: 12px;
+  padding: 6px 10px;
+  margin: auto;
+}
+.chat-row {
+  margin: 14px 0;
+}
+.chat-right {
+  text-align: right;
+}
+.chat-left {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  align-items: center;
+  gap: 6px 9px;
+}
+.chat-right-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-bottom: 6px;
+}
+.chat-ai-icon img {
+  width: 30px;
+  height: 30px;
+  object-fit: cover;
+  display: block;
+  border-radius: 50%;
+}
+.chat-sender {
+  font-size: 13px;
+  color: var(--muted);
+}
+.chat-text {
+  padding: 12px 16px;
+  border-radius: 15px;
+  color: var(--ink);
+  background: #f2f6fb;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  grid-column: 2;
+  justify-self: start;
+  min-width: 0;
+}
+.chat-right .chat-text {
+  display: inline-block;
+  background: var(--blue);
+  color: white;
+  text-align: left;
+  max-width: 90%;
+}
+@media (max-width: 740px) {
+  .review {
+    padding-top: 12px;
   }
-  h3 {
-    padding-left: 40px;
-    margin: 0;
-    line-height: 50px;
-    font-size: 18px;
-    font-weight: 600;
-    color: #1f2937;
-  }
-  .userComponent {
-    position: absolute;
-    right: 40px;
-    top: 0;
-  }
-
-  .clear {
-    width: 100%;
-    height: 50px;
-  }
-
   .inter-performance {
-    display: flex;
-    margin-top: 40px;
-    gap: 24px;
-    width: 100%;
-    min-height: 320px;
-    // padding: 0 8px;
+    grid-template-columns: 100%;
+    gap: 14px;
   }
-  .score-card {
-    position: relative;
-    width: 250px;
-    height: 320px;
-    background-color: #fff;
-    border: 1px solid gray;
-    border-radius: 15px;
-  }
-  .card-title {
-    display: flex;
-    justify-content: center;
-    margin-top: 60px;
-    font-size: 14px;
-    color: gray;
-  }
-  .cricle-wrap {
-    margin-top: 10px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-  }
-  .circle-text {
-    position: absolute;
-    font-size: 30px;
-    font-weight: bold;
-    align-items: center;
-  }
-
-  .detail-card {
-    width: 600px;
-    height: 320px;
-    background-color: #fff;
-    border: 1px solid gray;
-    border-radius: 15px;
-  }
-  .detail-header {
-    margin-left: 30px;
-    width: 500px;
-    height: 50px;
-    display: flex;
-    flex-direction: row;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .detail-score {
-    font-size: 18px;
-    font-weight: 700;
-  }
-  .list-detail {
-    width: 550px;
-    height: 270px;
-    box-sizing: border-box;
-    padding-right: 4px;
-    overflow-x: hidden;
-    overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(0, 0, 0, 0.28) transparent;
-
-    &::-webkit-scrollbar {
-      width: 4px;
-    }
-    &::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    &::-webkit-scrollbar-thumb {
-      background: rgba(0, 0, 0, 0.28);
-      border-radius: 2px;
-    }
-  }
-  .tech-list {
-    margin-left: 20px;
-    margin-right: 20px;
-    width: auto;
-    max-width: 100%;
-    height: 50px;
-    display: flex;
-    flex-direction: column;
-  }
-  .tech-item {
-    position: relative;
-    width: 100%;
-    height: 50px;
-
-    .tech-name {
-      position: absolute;
-      left: 0px;
-      top: 0px;
-    }
-    .tech-percent {
-      position: absolute;
-      right: 20px;
-      top: 0px;
-    }
-    .tech-progress {
-      margin-top: 30px;
-    }
-  }
-
-  .growth-section {
-    width: 100%;
-    margin-top: 24px;
-  }
-  .growth-card {
-    box-sizing: border-box;
-    width: 100%;
-    padding: 16px 20px 12px;
-    background-color: #fff;
-    border: 1px solid #e5e7eb;
-    border-radius: 15px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  }
-  .growth-card-head {
-    margin-bottom: 4px;
-  }
-  .growth-title-wrap {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .growth-title-bar {
-    width: 4px;
-    height: 18px;
-    border-radius: 2px;
-    background: #ec5b13;
-    flex-shrink: 0;
-  }
-  .growth-title {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 600;
-    color: #1f2937;
-  }
-  .growth-chart {
-    width: 100%;
-    height: 300px;
-  }
-  .growth-footer {
-    margin: 4px 0 0;
-    text-align: center;
-    font-size: 13px;
-    color: #9ca3af;
-  }
-
-  .inter-history {
-    width: 100%;
-    min-height: 400px;
-    margin-top: 24px;
-    // padding: 0 8px;
-  }
+  .score-card,
+  .detail-card,
+  .growth-card,
   .history-card {
-    width: 100%;
-    box-sizing: border-box;
-    border-radius: 15px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-    border: 1px solid #e5e7eb;
-    overflow: hidden;
+    padding: 20px 16px;
+    border-radius: 21px;
   }
-  .history-header {
-    display: flex;
-    justify-content: space-between;
-    width: 100%;
-    height: 70px;
-    background-color: #fff;
-  }
-  .history-title {
-    padding-left: 20px;
-  }
-  .history-icon {
-    margin: 20px;
-  }
-  .history-table {
-    --el-table-border-color: #e5e7eb;
-    --el-table-header-bg-color: #f9fafb;
-  }
-  .part-scores {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 8px;
-    min-height: 0;
-    box-sizing: border-box;
-  }
-  .history-score {
-    display: inline-flex;
-    align-items: center;
-    justify-content: flex-start;
-    margin: 0;
-    border-radius: 6px;
-    background-color: rgb(241, 245, 249);
-    font-size: 12px;
-    line-height: 1.2;
-    padding: 4px 10px;
-    color: #111827;
-    white-space: nowrap;
-    box-sizing: border-box;
-  }
-  :deep(.history-table .el-table__body .el-table__cell) {
-    vertical-align: middle;
-  }
-  :deep(.history-table .el-table__body .el-table__cell .cell) {
-    line-height: 1.35;
-    padding-top: 6px;
-    padding-bottom: 6px;
+  .growth-card,
+  .history-card {
+    margin-top: 14px;
   }
   .history-chat-area {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
+    margin: 0;
+    left: 0;
+    max-width: calc(91vw - 36px);
   }
-  .chat-area {
-    width: 90%;
-    margin: 0 auto;
-    display: flex;
-    flex-direction: column;
+  .history-table :deep(.el-table__expanded-cell) {
+    padding-inline: 0;
   }
-  .chat-row {
-    width: 100%;
+  .history-table :deep(.el-scrollbar__bar.is-horizontal) {
+    opacity: 1 !important;
   }
-  .chat-left {
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-start;
-    .chat-ai-icon img {
-      margin-top: 20px;
-      margin-left: 20px;
-      width: 30px;
-      height: 30px;
-    }
-    .chat-sender {
-      margin-top: -30px;
-      margin-left: 70px;
-    }
-    .chat-text {
-      margin-top: 10px;
-      margin-left: 20px;
-      width: fit-content;
-      max-width: min(500px, 92%);
-      min-width: 0;
-      box-sizing: border-box;
-      word-break: break-word;
-      border-top-right-radius: 15px;
-      border-bottom-right-radius: 15px;
-      border-bottom-left-radius: 15px;
-      background-color: rgb(241, 245, 249);
-      padding: 6px 12px;
-      line-height: 1.5;
-      font-size: 12px;
-    }
+  .history-table :deep(.el-scrollbar__thumb) {
+    display: block;
   }
-  .chat-right {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    width: 100%;
-    box-sizing: border-box;
-    padding-right: 20px;
-    .chat-right-head {
-      display: flex;
-      flex-direction: row;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 8px;
-    }
-    .chat-ai-icon img {
-      width: 30px;
-      height: 30px;
-      display: block;
-    }
-    .chat-sender {
-      margin: 0;
-      flex-shrink: 0;
-      font-size: 12px;
-      color: #6b7280;
-    }
-    .chat-text {
-      margin-top: 8px;
-      width: fit-content;
-      max-width: min(500px, 100%);
-      min-width: 0;
-      box-sizing: border-box;
-      word-break: break-word;
-      border-top-left-radius: 15px;
-      border-bottom-right-radius: 15px;
-      border-bottom-left-radius: 15px;
-      background: rgb(236, 91, 19);
-      color: #fff;
-      padding: 6px 12px;
-      line-height: 1.5;
-      font-size: 12px;
-    }
+  .growth-chart {
+    height: 250px;
   }
-  .chat-empty {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    height: 150px;
-    font-size: 15px;
-    color: gray;
-  }
-  //历史
-  // .history-card {
-  //   background: #fff;
-  //   border-radius: 12px;
-  //   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  //   border: 1px solid #e5e7eb;
-  //   overflow: hidden;
-  // }
-
-  // .history-header {
-  //   display: flex;
-  //   align-items: center;
-  //   justify-content: space-between;
-  //   padding: 16px 20px;
-  //   border-bottom: 1px solid #e5e7eb;
-  // }
-  // .history-title {
-  //   margin: 0;
-  //   font-size: 16px;
-  //   font-weight: 600;
-  //   color: #1f2937;
-  // }
-  // .filter-icon {
-  //   color: #6b7280;
-  //   cursor: pointer;
-  // }
-
-  // .history-table {
-  //   --el-table-border-color: #e5e7eb;
-  //   --el-table-header-bg-color: #f9fafb;
-  // }
-  // .history-table :deep(.el-table__header th) {
-  //   font-weight: 600;
-  //   color: #374151;
-  //   font-size: 14px;
-  // }
-  // .history-table :deep(.el-table__row:hover > td) {
-  //   background-color: #f9fafb;
-  // }
-  // .score-tag {
-  //   margin-right: 8px;
-  //   margin-bottom: 4px;
-  //   background-color: #e5e7eb;
-  //   color: #374151;
-  //   border: none;
-  // }
-  // .score-tag.small {
-  //   margin-right: 6px;
-  // }
-
-  // .expand-detail {
-  //   padding: 16px 20px;
-  //   background: #fafafa;
-  // }
-  // .detail-overview {
-  //   display: flex;
-  //   flex-wrap: wrap;
-  //   align-items: center;
-  //   gap: 16px 24px;
-  //   padding: 12px 16px;
-  //   background: #fff;
-  //   border-radius: 8px;
-  //   margin-bottom: 16px;
-  //   border: 1px solid #e5e7eb;
-  // }
-  // .overview-item {
-  //   font-size: 14px;
-  //   color: #4b5563;
-  // }
-  // .overview-scores {
-  //   display: inline-flex;
-  //   align-items: center;
-  //   gap: 8px;
-  // }
-  // .view-detail-text {
-  //   margin-left: auto;
-  //   color: #f59e42;
-  //   cursor: pointer;
-  // }
-
-  // .chat-area {
-  //   display: flex;
-  //   flex-direction: column;
-  //   gap: 16px;
-  // }
-  // .chat-row {
-  //   display: flex;
-  //   width: 100%;
-  // }
-  // .chat-row .bubble-wrap {
-  //   display: flex;
-  //   align-items: flex-start;
-  //   max-width: 85%;
-  // }
-  // .chat-row .bubble-wrap.left {
-  //   justify-content: flex-start;
-  // }
-  // .chat-row .bubble-wrap.right {
-  //   margin-left: auto;
-  //   justify-content: flex-end;
-  // }
-  // .avatar {
-  //   flex-shrink: 0;
-  //   width: 36px;
-  //   height: 36px;
-  //   border-radius: 4px;
-  //   display: flex;
-  //   align-items: center;
-  //   justify-content: center;
-  //   font-size: 18px;
-  // }
-  // .ai-avatar {
-  //   background: #1f2937;
-  //   color: #fff;
-  //   margin-right: 10px;
-  // }
-  // .ai-icon {
-  //   font-weight: 700;
-  //   font-style: italic;
-  // }
-  // .user-avatar {
-  //   background: #fef3c7;
-  //   margin-left: 10px;
-  // }
-  // .bubble {
-  //   padding: 10px 14px;
-  //   border-radius: 12px;
-  //   font-size: 14px;
-  //   line-height: 1.5;
-  // }
-  // .ai-bubble {
-  //   background: #e5e7eb;
-  //   color: #1f2937;
-  // }
-  // .user-bubble {
-  //   background: #f59e42;
-  //   color: #fff;
-  // }
-  // .sender {
-  //   font-size: 12px;
-  //   color: #6b7280;
-  //   margin-bottom: 4px;
-  // }
-  // .user-bubble .sender {
-  //   color: rgba(255, 255, 255, 0.9);
-  // }
-  // .chat-empty {
-  //   text-align: center;
-  //   color: #9ca3af;
-  //   padding: 24px;
-  //   font-size: 14px;
-  // }
-
-  // .history-table :deep(.el-table__expand-icon--expanded) {
-  //   color: #f59e42;
-  // }
 }
 </style>

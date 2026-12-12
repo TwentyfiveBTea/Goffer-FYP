@@ -1,5 +1,4 @@
 <script setup>
-import User from '@/components/User.vue'
 import { ref, onMounted, nextTick, watch, computed } from 'vue'
 import originalSrc from '@/assets/send.png'
 import hoverSrc from '@/assets/send-active.png'
@@ -129,12 +128,10 @@ watch(
 </script>
 
 <template>
-  <div class="history-record">
-    <div class="header" ref="header">
-      <h3>历史记录</h3>
-      <User class="userComponent" />
+  <div class="conversation history-record">
+    <div class="conversation-head">
+      <h1>历史记录</h1>
     </div>
-    <div class="clear"></div>
     <div class="history-content">
       <div class="dialog-record" v-if="sessionId">
         <div class="talking-table" ref="scrollRef">
@@ -147,15 +144,15 @@ watch(
           <div v-else class="talkingArea">
             <div class="talk-row" v-for="(msg, idx) in messages" :key="idx" :class="msg.role">
               <div class="ai-talking" v-if="msg.role === 'ai'">
-                <div class="talking-icon"><img src="/src/assets/ai-talking-logo.png" alt="" /></div>
+                <div class="talking-icon"><img src="@/assets/sideBar-logoimg.jpg" alt="" /></div>
                 <div class="talking-name">{{ msg.talkingName || 'AI面试官' }}</div>
                 <div class="content">
                   <p>{{ msg.text }}</p>
                 </div>
               </div>
               <div class="user-talking" v-if="msg.role === 'user'">
-                <div class="talking-icon"><img src="/src/assets/user.png" alt="" /></div>
-                <div class="talking-name">{{ msg.talkingName || '张三' }}</div>
+                <div class="talking-icon"><img src="@/assets/user.png" alt="" /></div>
+                <div class="talking-name">{{ msg.talkingName || '我' }}</div>
                 <div class="content">
                   <p>{{ msg.text }}</p>
                 </div>
@@ -165,15 +162,16 @@ watch(
         </div>
       </div>
       <div v-else class="dialog-record dialog-record--empty">
-        <div class="dialog-null-record">请选择左侧会话</div>
+        <div class="dialog-null-record">请从历史记录中选择对话</div>
       </div>
     </div>
 
     <div class="chat-input-wrap" :class="{ 'active-border': isActive }" @click="gotoClickInput">
       <textarea
+        aria-label="输入消息"
         v-model="inputValue"
         class="chat-input"
-        placeholder="或输入偏好..."
+        placeholder="输入消息…"
         @keydown.enter.prevent="sendMessage()"
       ></textarea>
 
@@ -185,196 +183,15 @@ watch(
       >
         <img :src="voiceSrc" alt="" />
       </button>
-      <button class="bt-send" type="button">
+      <button class="bt-send" aria-label="发送" type="button" @click="handleClick">
         <img
           ref="sendIcon"
           :src="currentSrc"
           alt=""
           @mouseover="currentSrc = hoverSrc"
           @mouseout="currentSrc = originalSrc"
-          @click="handleClick"
         />
       </button>
     </div>
   </div>
 </template>
-
-<style lang="less" scoped>
-.history-record {
-  width: 100%;
-
-  .header {
-    position: fixed;
-    width: 850px;
-    height: 50px;
-    background-color: #fff;
-    z-index: 10;
-  }
-  .userComponent {
-    position: absolute;
-    right: 40px;
-    top: 0;
-  }
-  .clear {
-    width: 100%;
-    height: 50px;
-  }
-  .history-content {
-    margin: 0 auto;
-    width: 90%;
-    height: 450px;
-    .dialog-record {
-      display: flex;
-      width: 100%;
-      height: 450px;
-      overflow: hidden;
-    }
-    .dialog-record--empty {
-      align-items: center;
-      justify-content: center;
-    }
-  }
-  .chat-input-wrap {
-    display: flex;
-    align-items: center;
-    box-sizing: border-box;
-    margin-top: 20px;
-    width: 100%;
-    height: 50px;
-    border: 1px solid gainsboro;
-    border-radius: 10px;
-    .chat-input {
-      box-sizing: border-box;
-      margin-left: 20px;
-      padding-top: 10px;
-      width: 85%;
-      height: 40px;
-      border: none;
-      scrollbar-width: none;
-      resize: none;
-      font-size: 16px;
-    }
-    .chat-input:focus {
-      outline: none;
-    }
-    .bt-voice {
-      background: none;
-      margin-left: 10px;
-      border: none;
-      cursor: pointer;
-      img {
-        width: 20px;
-        height: 30%;
-      }
-    }
-    .bt-send {
-      background: none;
-      margin-left: 10px;
-      border: none;
-      cursor: pointer;
-      img {
-        width: 20px;
-        height: 30%;
-      }
-    }
-  }
-  .active-border {
-    border: 2px solid rgb(33, 105, 235);
-  }
-  .talking-table {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    height: 450px;
-    overflow-y: auto;
-    border: none;
-    .ai-talking {
-      display: flex;
-      width: 100%;
-      .talking-icon img {
-        margin-top: 10px;
-        margin-left: 20px;
-        width: 40px;
-        height: 40px;
-        border-radius: 10px;
-      }
-      .talking-name {
-        margin-left: 20px;
-        margin-top: 10px;
-      }
-      .content {
-        padding: 6px 12px;
-        margin-top: 40px;
-        margin-left: -60px;
-        max-width: 600px;
-        min-height: 0;
-        border-bottom-left-radius: 10px;
-        border-bottom-right-radius: 10px;
-        border-top-right-radius: 10px;
-        background-color: rgba(241, 245, 249);
-        p {
-          margin: 0;
-          line-height: 1.5;
-          font-size: 16px;
-          color: #000;
-        }
-      }
-    }
-    .user-talking {
-      display: flex;
-      flex-direction: row-reverse;
-      align-items: flex-start;
-      width: 100%;
-      .talking-icon img {
-        margin-top: 10px;
-        margin-right: 20px;
-        width: 40px;
-        height: 40px;
-        border-radius: 10px;
-      }
-      .talking-name {
-        margin-top: 10px;
-        margin-left: 20px;
-        width: 50px;
-        height: 30px;
-      }
-      .content {
-        margin-right: -50px;
-        margin-top: 40px;
-        width: fit-content;
-        max-width: min(600px, 85%);
-        min-width: 0;
-        min-height: 0;
-        box-sizing: border-box;
-        word-break: break-word;
-        padding: 6px 12px;
-        border-bottom-left-radius: 10px;
-        border-bottom-right-radius: 10px;
-        border-top-left-radius: 10px;
-        background-color: rgba(241, 245, 249);
-        p {
-          margin: 0;
-          line-height: 1.5;
-          font-size: 16px;
-          color: #000;
-        }
-      }
-    }
-  }
-
-  .talking-table::-webkit-scrollbar {
-    background-color: transparent;
-  }
-
-  .dialog-null-record {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 100%;
-    min-height: 200px;
-    flex: 1;
-    font-size: 18px;
-    color: rgba(130, 130, 130);
-  }
-}
-</style>

@@ -1,4 +1,6 @@
 <script setup>
+import InfinityRibbon from '@/components/InfinityRibbon.vue'
+import VoiceControls from '@/components/VoiceControls.vue'
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import normalVoiceSrc from '@/assets/voice.png'
@@ -68,233 +70,77 @@ function onPauseOrResume() {
 
 <template>
   <div class="voice-chat-page">
+    <RouterLink to="/" class="brand"
+      ><img src="@/assets/sideBar-logoimg.jpg" alt="" />Goffer</RouterLink
+    >
+    <InfinityRibbon />
+    <h1>语音面试</h1>
     <div class="vc-input-strip">
       <textarea v-model="inputValue" class="vc-input-field" placeholder="或输入偏好..." rows="2" />
     </div>
 
-    <div class="vc-toolbar">
-      <button class="bt-voice" type="button" @click="gotoVoiceRecognition">
+    <div class="vc-toolbar" v-show="!showListeningOverlay">
+      <button class="action-primary" type="button" @click="gotoVoiceRecognition">
         <img
           :src="voiceSrc"
           alt="语音输入"
-          @mouseenter="() => { if (!showListeningOverlay) voiceSrc = activeVoiceSrc }"
-          @mouseleave="() => { if (!showListeningOverlay) voiceSrc = normalVoiceSrc }"
+          @mouseenter="
+            () => {
+              if (!showListeningOverlay) voiceSrc = activeVoiceSrc
+            }
+          "
+          @mouseleave="
+            () => {
+              if (!showListeningOverlay) voiceSrc = normalVoiceSrc
+            }
+          "
         />
+        开始语音面试
       </button>
     </div>
 
-    <div v-show="showListeningOverlay" class="vc-overlay">
-      <div class="vc-overlay-inner">
-        <div class="vc-listening-pill">
-          <span class="vc-mic-wrap" aria-hidden="true">
-            <span class="vc-mic-icon">🎤</span>
-          </span>
-          <span class="vc-pill-text">{{ isPaused ? '已暂停' : '正在聆听...' }}</span>
-          <span class="vc-pill-dots" aria-hidden="true">···</span>
-        </div>
-
-        <div class="vc-overlay-actions">
-          <button type="button" class="vc-round-btn" @click="onExitListening">
-            <span class="vc-round-circle">
-              <span class="vc-round-x">×</span>
-            </span>
-            <span class="vc-round-label">退出</span>
-          </button>
-          <button type="button" class="vc-round-btn" @click="onPauseOrResume">
-            <span class="vc-round-circle">
-              <span v-if="!isPaused" class="vc-pause-icon" aria-hidden="true" />
-              <span v-else class="vc-play-icon">▶</span>
-            </span>
-            <span class="vc-round-label">{{ isPaused ? '继续' : '暂停' }}</span>
-          </button>
-        </div>
-      </div>
-    </div>
+    <VoiceControls
+      v-show="showListeningOverlay"
+      :paused="isPaused"
+      @exit="onExitListening"
+      @toggle="onPauseOrResume"
+    />
   </div>
 </template>
-
-<style lang="less" scoped>
+<style scoped>
 .voice-chat-page {
-  min-height: 100vh;
-  background: #fff;
   display: flex;
   flex-direction: column;
-  padding-bottom: 100px;
-  box-sizing: border-box;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  min-height: 100dvh;
+  padding: 92px 5vw 55px;
 }
-
+.brand {
+  position: absolute;
+  top: 26px;
+  left: 5%;
+}
+.ribbon {
+  max-width: 360px;
+}
 .vc-input-strip {
-  position: fixed;
-  left: 16px;
-  right: 16px;
-  bottom: 96px;
-  z-index: 40;
-  box-sizing: border-box;
+  width: min(640px, 100%);
 }
-.vc-input-field {
-  width: 100%;
-  min-height: 48px;
-  padding: 10px 14px;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  font-size: 16px;
-  resize: none;
-  outline: none;
-  box-sizing: border-box;
-}
-.vc-input-field:focus {
-  border-color: rgb(33, 105, 235);
-}
-
-.vc-toolbar {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 24px;
-  display: flex;
-  justify-content: center;
-  pointer-events: none;
-  z-index: 50;
-  .bt-voice {
-    pointer-events: auto;
-  }
-}
-
-.bt-voice {
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 50%;
-  width: 56px;
-  height: 56px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-  img {
-    width: 26px;
-    height: 26px;
-  }
-}
-
-.vc-overlay {
-  position: fixed;
-  inset: 0;
-  background: #f9fafb;
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  box-sizing: border-box;
-}
-
-.vc-overlay-inner {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 28px;
-  max-width: 92vw;
-}
-
-.vc-listening-pill {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 18px 10px 10px;
-  min-width: 260px;
-  max-width: 92vw;
-  background: #111827;
-  color: #fff;
-  border-radius: 999px;
-  font-size: 15px;
-  font-weight: 500;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
-}
-
-.vc-mic-wrap {
-  flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: #374151;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.vc-mic-icon {
-  font-size: 16px;
-  line-height: 1;
-}
-
-.vc-pill-text {
-  flex: 1;
-  text-align: center;
-  letter-spacing: 0.02em;
-}
-
-.vc-pill-dots {
-  flex-shrink: 0;
-  font-size: 14px;
-  letter-spacing: 2px;
-  opacity: 0.9;
-  padding-right: 4px;
-}
-
-.vc-overlay-actions {
-  display: flex;
-  gap: 56px;
-  align-items: flex-start;
-}
-
-.vc-round-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-}
-
-.vc-round-circle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: #e5e7eb;
-  color: #4b5563;
-}
-
-.vc-round-x {
-  font-size: 26px;
-  font-weight: 300;
-  line-height: 1;
-  margin-top: -2px;
-}
-
-.vc-pause-icon {
+textarea {
   display: block;
-  width: 14px;
-  height: 16px;
-  border-left: 4px solid #4b5563;
-  border-right: 4px solid #4b5563;
-  box-sizing: border-box;
+  width: 100%;
+  min-height: 105px;
+  border-radius: 24px;
+  resize: vertical;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  padding: 20px;
+  box-shadow: var(--shadow);
 }
-
-.vc-play-icon {
-  font-size: 18px;
-  margin-left: 2px;
-}
-
-.vc-round-label {
-  font-size: 13px;
-  color: #374151;
-  font-weight: 500;
+.action-primary img {
+  width: 22px;
+  filter: brightness(0) invert(1);
 }
 </style>

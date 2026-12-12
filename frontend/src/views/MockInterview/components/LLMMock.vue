@@ -1,9 +1,10 @@
 <script setup>
+import TrackPicker from '@/components/TrackPicker.vue'
+import VoiceControls from '@/components/VoiceControls.vue'
 import hoverSrc from '@/assets/send-active.png'
 import originalSrc from '@/assets/send.png'
 import activeVoiceSrc from '@/assets/voice-active.png'
 import normalVoiceSrc from '@/assets/voice.png'
-import User from '@/components/User.vue'
 import { useSpeech } from '@/composables/useSpeech'
 import { useVoiceChatRecognition } from '@/composables/useVoiceChatRecognition'
 import router from '@/router'
@@ -276,507 +277,94 @@ watch(
 */
 </script>
 <template>
-  <div>
-    <div class="trackSelection">
-      <div class="chatHeader">
-        <div class="user">
-          <User class="userComponent" />
-        </div>
-      </div>
-      <div class="chatArea">
+  <div class="conversation">
+    <div class="conversation-body">
+      <div class="conversation-head">
         <h1>大模型应用开发模拟面试</h1>
-
-        <el-table
-          :data="chatStore.LLMTalkingList"
-          row-key="id"
-          class="talking-table"
-          ref="tableRef"
-        >
-          <el-table-column>
-            <template #default="{ row }">
-              <div class="talkingArea" v-if=" htmlRowHasVisibleMessages(row)">
-                <template v-for="(msg, idx) in row.messages" :key="idx">
-                  <div v-if="isHtmlTalkMessageVisible(msg)" class="talk-row" :class="msg.role">
-                    <div class="ai-talking" v-if="msg.role === 'ai'">
-                      <div class="talking-icon"><img src="/src/assets/ai-talking-logo.png" /></div>
-                      <span class="talking-name">{{ msg.talkingName || 'AI面试官' }}</span>
-                      <div class="content">
-                        <p class="ai-msg-body">
-                          {{ formatAiMessageText(msg.text) }}
-                        </p>
-                      </div>
-                    </div>
-                    <div class="user-talking" v-if="msg.role === 'user'">
-                      <div class="talking-icon"><img src="/src/assets/user.png" /></div>
-                      <span class="talking-name">{{ msg.talkingName || row.talkingName }}</span>
-                      <div class="content">
-                        <p>
-                          {{ msg.text }}
-                        </p>
-                      </div>
+      </div>
+      <el-table
+        :show-header="false"
+        height="100%"
+        :data="chatStore.LLMTalkingList"
+        row-key="id"
+        class="talking-table"
+        ref="tableRef"
+      >
+        <el-table-column>
+          <template #default="{ row }">
+            <div class="talkingArea" v-if="htmlRowHasVisibleMessages(row)">
+              <template v-for="(msg, idx) in row.messages" :key="idx">
+                <div v-if="isHtmlTalkMessageVisible(msg)" class="talk-row" :class="msg.role">
+                  <div class="ai-talking" v-if="msg.role === 'ai'">
+                    <div class="talking-icon"><img src="@/assets/sideBar-logoimg.jpg" /></div>
+                    <span class="talking-name">{{ msg.talkingName || 'AI面试官' }}</span>
+                    <div class="content">
+                      <p class="ai-msg-body">
+                        {{ formatAiMessageText(msg.text) }}
+                      </p>
                     </div>
                   </div>
-                </template>
-              </div>
-            </template>
-          </el-table-column>
-        </el-table>
+                  <div class="user-talking" v-if="msg.role === 'user'">
+                    <div class="talking-icon"><img src="@/assets/user.png" /></div>
+                    <span class="talking-name">{{ msg.talkingName || row.talkingName }}</span>
+                    <div class="content">
+                      <p>
+                        {{ msg.text }}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+    <div class="sendMessage">
+      <div class="direction" v-show="!showListeningOverlay">
+        <TrackPicker
+          :selected="$route.path"
+          @select="$event === '/llm-mock' ? selectJava() : selectHtml()"
+        />
       </div>
-      <div class="sendMessage">
-        <div class="direction">
-          <button type="button" class="button" @click="selectJava">
-            <span>大模型应用开发</span>
-          </button>
-          <button type="button" class="button" @click="selectHtml">
-            <span>算法与数据结构</span>
-          </button>
-        </div>
-        <div class="chat-input-wrap" :class="{ 'active-border': isActive }" @click="gotoClickInput">
-          <textarea
-            v-model="inputValue"
-            class="chat-input"
-            placeholder="或输入偏好..."
-            @keydown.enter.prevent="sendMessage()"
-          ></textarea>
-          <button
-            type="button"
-            class="bt-voice"
-            @click.stop="gotoVoiceRecognition"
-            :class="{ active: isListening }"
-            :title="isListening ? '语音面试中' : '语音面试（上传音频）'"
-          >
-            <img :src="voiceSrc" alt="" />
-          </button>
-          <button class="bt-send">
-            <img
-              ref="sendIcon"
-              :src="currentSrc"
-              @mouseover="currentSrc = hoverSrc"
-              @mouseout="currentSrc = originalSrc"
-              @click="handleClick"
-            />
-          </button>
-        </div>
-      </div>
-      <div class="footer">
-        <span>AI可能会产生误差,请核实重要信息。</span>
-      </div>
-
-      <!-- 语音面试 -->
-      <div v-show="showListeningOverlay" class="vc-voice-panel">
-        <div class="vc-overlay-inner">
-          <div class="vc-listening-pill">
-            <span class="vc-mic-wrap" aria-hidden="true">
-              <span class="vc-mic-icon">🎤</span>
-            </span>
-            <span class="vc-pill-text">{{ isPaused ? '已暂停' : '正在聆听...' }}</span>
-            <span class="vc-pill-dots" aria-hidden="true">···</span>
-          </div>
-
-          <div class="vc-overlay-actions">
-            <button type="button" class="vc-round-btn" @click="onExitVoiceInterview">
-              <span class="vc-round-circle">
-                <span class="vc-round-x">×</span>
-              </span>
-              <span class="vc-round-label">退出</span>
-            </button>
-            <button type="button" class="vc-round-btn" @click="onPauseOrResumeVoice">
-              <span class="vc-round-circle">
-                <span v-if="!isPaused" class="vc-pause-icon" aria-hidden="true" />
-                <span v-else class="vc-play-icon">▶</span>
-              </span>
-              <span class="vc-round-label">{{ isPaused ? '继续' : '暂停' }}</span>
-            </button>
-          </div>
-        </div>
+      <div
+        v-show="!showListeningOverlay"
+        class="chat-input-wrap"
+        :class="{ 'active-border': isActive }"
+        @click="gotoClickInput"
+      >
+        <textarea
+          aria-label="输入消息"
+          v-model="inputValue"
+          class="chat-input"
+          placeholder="输入你的回答…"
+          @keydown.enter.prevent="sendMessage()"
+        ></textarea>
+        <button
+          type="button"
+          class="bt-voice"
+          @click.stop="gotoVoiceRecognition"
+          :class="{ active: isListening }"
+          :title="isListening ? '语音面试中' : '语音面试（上传音频）'"
+        >
+          <img :src="voiceSrc" alt="" />
+        </button>
+        <button class="bt-send" aria-label="发送" type="button" @click="handleClick">
+          <img
+            ref="sendIcon"
+            :src="currentSrc"
+            @mouseover="currentSrc = hoverSrc"
+            @mouseout="currentSrc = originalSrc"
+          />
+        </button>
       </div>
     </div>
+    <VoiceControls
+      v-show="showListeningOverlay"
+      :paused="isPaused"
+      @exit="onExitVoiceInterview"
+      @toggle="onPauseOrResumeVoice"
+    />
+    <p class="disclaimer">AI 可能会产生误差，请核实重要信息。</p>
   </div>
 </template>
-<style lang="less" scoped>
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-.trackSelection {
-  position: relative;
-}
-
-.chatHeader {
-  width: 100%;
-  height: 60px;
-}
-.user {
-  position: relative;
-  .userComponent {
-    position: absolute;
-    right: 50px;
-    top: 10px;
-    z-index: 100;
-  }
-}
-.chatArea {
-  width: 100%;
-  height: 350px;
-  h1 {
-    margin-left: 50px;
-  }
-
-  .talking-table {
-    display: flex;
-    width: 100%;
-    height: 300px;
-    overflow-y: auto;
-    .ai-talking {
-      display: flex;
-      width: 100%;
-      .talking-icon img {
-        margin-top: 10px;
-        margin-left: 20px;
-        width: 40px;
-        height: 40px;
-        border-radius: 10px;
-      }
-      .talking-name {
-        margin-left: 20px;
-        margin-top: 10px;
-      }
-      .content {
-        padding: 6px 12px;
-        margin-top: 40px;
-        margin-left: -60px;
-        max-width: 600px;
-        min-height: 0;
-        border-bottom-left-radius: 10px;
-        border-bottom-right-radius: 10px;
-        border-top-right-radius: 10px;
-        background-color: rgba(241, 245, 249);
-        p {
-          margin: 0;
-          line-height: 1.5;
-          font-size: 16px;
-          color: #000;
-        }
-        p.ai-msg-body {
-          white-space: pre-wrap;
-          word-break: break-word;
-        }
-      }
-    }
-    .user-talking {
-      display: flex;
-      flex-direction: row-reverse;
-      align-items: flex-start;
-      width: 100%;
-      .talking-icon img {
-        margin-top: 10px;
-        margin-right: 20px;
-        width: 40px;
-        height: 40px;
-        border-radius: 10px;
-      }
-      .talking-name {
-        margin-top: 10px;
-        margin-left: 20px;
-        width: 50px;
-        height: 30px;
-      }
-      .content {
-        margin-right: -50px;
-        margin-top: 40px;
-        width: fit-content;
-        max-width: min(600px, 85%);
-        min-width: 0;
-        min-height: 0;
-        box-sizing: border-box;
-        word-break: break-word;
-        padding: 6px 12px;
-        border-bottom-left-radius: 10px;
-        border-bottom-right-radius: 10px;
-        border-top-left-radius: 10px;
-        background-color: rgba(241, 245, 249);
-        p {
-          margin: 0;
-          line-height: 1.5;
-          font-size: 16px;
-          color: #000;
-        }
-      }
-    }
-  }
-  .talking-table {
-    --el-table-border: none;
-    --el-table-bg-color: none;
-  }
-  ::v-deep(.el-table__inner-wrapper:before) {
-    height: 0 !important;
-  }
-  .talking-table::-webkit-scrollbar {
-    background-color: transparent;
-  }
-}
-::v-deep(.el-table--enable-row-hover .el-table__body tr:hover > td) {
-  background-color: transparent;
-}
-
-::v-deep(.el-table th.el-table__cell:hover) {
-  background-color: transparent;
-}
-.sendMessage {
-  width: 100%;
-  height: 120px;
-  background-color: #fff;
-  .direction {
-    display: flex;
-    width: 100%;
-    height: 50px;
-    .button {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      position: relative;
-      width: 100px;
-      height: 40px;
-      border: 1px solid gainsboro;
-      border-radius: 20px;
-      margin-right: 20px;
-      background-color: #fff;
-      cursor: pointer;
-
-      .htmlimg {
-        width: 25px;
-        height: 25px;
-      }
-      .javaimg {
-        width: 20px;
-        height: 15px;
-      }
-      span {
-        font-size: 12px;
-      }
-    }
-    .button:hover {
-      background-color: rgba(241, 245, 249);
-    }
-  }
-  .chat-input-wrap {
-    display: flex;
-    align-items: center;
-    width: 100%;
-    height: 50px;
-    border: 1px solid gainsboro;
-    border-radius: 10px;
-    .chat-input {
-      margin-left: 20px;
-      padding-top: 10px;
-      width: 85%;
-      height: 40px;
-      border: none;
-      scrollbar-width: none;
-      resize: none;
-      font-size: 16px;
-    }
-    .chat-input:focus {
-      outline: none;
-    }
-    .bt-voice {
-      background: none;
-      margin-left: 20px;
-      border: none;
-      cursor: pointer;
-      img {
-        width: 20px;
-        height: 30%;
-      }
-    }
-    .bt-send {
-      background: none;
-      margin-left: 20px;
-      border: none;
-      cursor: pointer;
-      img {
-        width: 20px;
-        height: 30%;
-      }
-    }
-  }
-  .active-border {
-    border: 2px solid rgb(33, 105, 235);
-  }
-}
-
-.footer {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  width: 100%;
-  height: 50px;
-  span {
-    color: gainsboro;
-    font-size: 12px;
-  }
-}
-
-/* ---------- 语音面试：主区域内居中卡片（非全屏遮罩） ---------- */
-/* 原全屏层样式保留注释，便于回滚：
-.vc-overlay {
-  position: fixed;
-  inset: 0;
-  background: #f9fafb;
-  z-index: 200;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  box-sizing: border-box;
-}
-*/
-.vc-voice-panel {
-  position: absolute;
-  left: 50%;
-  top: 90%;
-  transform: translate(-50%, -50%);
-  z-index: 100;
-  width: min(320px, calc(100% - 32px));
-  max-width: 92vw;
-  pointer-events: auto;
-  padding: 16px 18px 20px;
-  background: rgba(255, 255, 255, 0.98);
-  border-radius: 16px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.1);
-  border: 1px solid #e5e7eb;
-  box-sizing: border-box;
-}
-
-.vc-overlay-inner {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 18px;
-  width: 100%;
-}
-
-.vc-listening-pill {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 18px 10px 10px;
-  min-width: 260px;
-  max-width: 92vw;
-  background: #111827;
-  color: #fff;
-  border-radius: 999px;
-  font-size: 15px;
-  font-weight: 500;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
-}
-
-.vc-mic-wrap {
-  flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: #374151;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.vc-mic-icon {
-  font-size: 16px;
-  line-height: 1;
-}
-
-.vc-pill-text {
-  flex: 1;
-  text-align: center;
-  letter-spacing: 0.02em;
-}
-
-.vc-pill-dots {
-  flex-shrink: 0;
-  font-size: 14px;
-  letter-spacing: 2px;
-  opacity: 0.9;
-  padding-right: 4px;
-}
-
-/* 原浮层内实时文案框（已废弃，改写入 .chat-input）
-.vc-live-text {
-  width: 100%;
-  max-width: 420px;
-  min-height: 48px;
-  max-height: 120px;
-  overflow-y: auto;
-  padding: 12px 14px;
-  background: #fff;
-  border-radius: 12px;
-  font-size: 14px;
-  line-height: 1.5;
-  color: #111827;
-  border: 1px solid #e5e7eb;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-  &.empty {
-    color: #9ca3af;
-  }
-}
-*/
-
-.vc-overlay-actions {
-  display: flex;
-  gap: 56px;
-  align-items: flex-start;
-}
-
-.vc-round-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-}
-
-.vc-round-circle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: #e5e7eb;
-  color: #4b5563;
-}
-
-.vc-round-x {
-  font-size: 26px;
-  font-weight: 300;
-  line-height: 1;
-  margin-top: -2px;
-}
-
-.vc-pause-icon {
-  display: block;
-  width: 14px;
-  height: 16px;
-  border-left: 4px solid #4b5563;
-  border-right: 4px solid #4b5563;
-  box-sizing: border-box;
-}
-
-.vc-play-icon {
-  font-size: 18px;
-  margin-left: 2px;
-}
-
-.vc-round-label {
-  font-size: 13px;
-  color: #374151;
-  font-weight: 500;
-}
-</style>
