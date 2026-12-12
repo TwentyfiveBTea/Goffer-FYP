@@ -1,3 +1,38 @@
+# 根目录默认忽略，仅保留项目代码、忽略规则和许可证
+/*
+!/.gitignore
+!/LICENSE
+!/frontend/
+!/backend/
+
+# 本地工具、助手配置和知识库（子目录同样适用）
+AGENTS.md
+CLAUDE.md
+.claude/
+.codex/
+.cursor/
+.wolf/
+Goffer本地知识库/
+八股/
+
+# 测试源码和测试产物
+[Tt][Ee][Ss][Tt]/
+[Tt][Ee][Ss][Tt][Ss]/
+__tests__/
+__snapshots__/
+*.test.*
+*.spec.*
+*Test.java
+*Tests.java
+Test*.java
+*IT.java
+e2e/
+cypress/
+coverage/
+test-results/
+playwright-report/
+/frontend/vitest.config.*
+
 # Maven
 target/
 pom.xml.tag
@@ -47,7 +82,6 @@ out/
 
 # Lombok
 .lombok/
-*.class
 
 # OS
 .DS_Store
@@ -55,21 +89,23 @@ Thumbs.db
 
 # Environment
 .env
-.env.local
+.env.*
+!.env.example
 *.env
+application-dev.yml
+application-dev.yaml
+application-dev.properties
+application-local.*
 
 # Logs
 logs/
-*.log
 
-# Application
-/uploads/
-/dist/
-/build/
-
-# Config (敏感配置，不提交到版本控制)
-application-dev.yml
-#src/main/resources/application.yml
-#src/main/resources/application-*.yml
-#!src/main/resources/application-example.yml
-/八股/
+# 前后端依赖、缓存和构建产物
+uploads/
+node_modules/
+.pnpm-store/
+.vite/
+.cache/
+dist/
+dist-ssr/
+build/
