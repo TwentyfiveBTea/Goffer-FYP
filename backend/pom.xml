@@ -12,10 +12,10 @@
     </parent>
 
     <groupId>com.goffer</groupId>
-    <artifactId>goffer</artifactId>
+    <artifactId>backend</artifactId>
     <version>1.0.0-SNAPSHOT</version>
     <packaging>jar</packaging>
-    <name>Goffer</name>
+    <name>backend</name>
     <description>AI-powered job matching platform</description>
 
     <properties>
