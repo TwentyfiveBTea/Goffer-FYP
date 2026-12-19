@@ -9,7 +9,7 @@ package com.mi.goffer.service;
 public interface InterviewKnowledgeImporter {
 
     /**
-     * 从 Markdown 文件夹导入所有知识到 MySQL + Milvus
+     * 从 Markdown 文件夹导入所有知识到 PostgreSQL + pgvector
      */
     void importAll();
 }

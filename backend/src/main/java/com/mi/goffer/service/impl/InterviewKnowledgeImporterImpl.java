@@ -1,8 +1,8 @@
 package com.mi.goffer.service.impl;
 
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.mi.goffer.common.util.MarkdownChunkParser;
 import com.mi.goffer.common.util.MarkdownChunkParser.Chunk;
-import com.mi.goffer.common.util.MilvusUtil;
 import com.mi.goffer.dao.entity.InterviewKnowledgeDO;
 import com.mi.goffer.dao.mapper.InterviewKnowledgeMapper;
 import com.mi.goffer.service.InterviewKnowledgeImporter;
@@ -12,7 +12,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -29,12 +28,11 @@ public class InterviewKnowledgeImporterImpl implements InterviewKnowledgeImporte
     private final InterviewKnowledgeMapper knowledgeMapper;
     private final MarkdownChunkParser markdownChunkParser;
     private final EmbeddingModel embeddingModel;
-    private final MilvusUtil milvusUtil;
 
     // 源目录
     @Value("${knowledge.import.source-dir}")
     private String sourceDir;
-    // 批量大小，默认 50（Milvus 单次插入不要太大）
+    // 批量大小，默认 50
     @Value("${knowledge.import.batch-size}")
     private int batchSize;
 
@@ -56,39 +54,26 @@ public class InterviewKnowledgeImporterImpl implements InterviewKnowledgeImporte
     }
 
     /**
-     * 处理一批 Chunk：向量化 → 写 MySQL → 写 Milvus
+     * 处理一批 Chunk：向量化后将知识点和向量一起写入 PostgreSQL
      * @param batch 待处理的 Chunk
      */
     private void processBatch(List<Chunk> batch) {
-        List<InterviewKnowledgeDO> entities = new ArrayList<>();
-        List<float[]> vectors = new ArrayList<>();
         for (Chunk chunk : batch) {
-            // 先构建实体
+            List<Float> vector;
+            try {
+                vector = embeddingModel.embed(chunk.getChunkContent()).content().vectorAsList();
+            } catch (Exception e) {
+                log.error("向量化失败，已跳过: {}", chunk.getChunkTitle(), e);
+                continue;
+            }
             InterviewKnowledgeDO entity = InterviewKnowledgeDO.builder()
+                    .knowledgeId(IdWorker.getId())
                     .category(chunk.getCategory())
                     .subCategory(chunk.getSubCategory())
                     .chunkTitle(chunk.getChunkTitle())
                     .chunkContent(chunk.getChunkContent())
                     .build();
-            knowledgeMapper.insert(entity);
-            // 调用 Qwen3-Embedding-0.6B 生成向量
-            float[] vector;
-            try {
-                var emb = embeddingModel.embed(chunk.getChunkContent()).content();
-                vector = new float[emb.vectorAsList().size()];
-                for (int j = 0; j < vector.length; j++) {
-                    vector[j] = emb.vectorAsList().get(j);
-                }
-            } catch (Exception e) {
-                log.error("向量化失败，已跳过: {}", chunk.getChunkTitle(), e);
-                continue;
-            }
-            vectors.add(vector);
-            entities.add(entity);
-        }
-        // 整批向量写入 Milvus
-        if (!entities.isEmpty()) {
-            milvusUtil.insert(entities, vectors);
+            knowledgeMapper.insertWithVector(entity, vector.toString());
         }
     }
 }

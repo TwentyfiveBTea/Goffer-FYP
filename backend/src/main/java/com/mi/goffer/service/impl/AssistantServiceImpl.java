@@ -9,7 +9,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mi.goffer.common.convention.exception.ClientException;
 import com.mi.goffer.common.enums.MessageRoleEnum;
 import com.mi.goffer.common.prompt.ChatPrompt;
-import com.mi.goffer.common.util.MilvusUtil;
 import com.mi.goffer.dao.entity.InterviewKnowledgeDO;
 import com.mi.goffer.dao.entity.MessagesDO;
 import com.mi.goffer.dao.entity.ScoresDO;
@@ -72,7 +71,6 @@ public class AssistantServiceImpl implements AssistantService {
     private final StreamingChatModel streamingChatModel;
     private final EmbeddingModel embeddingModel;
     private final ConversationContextManager conversationContextManager;
-    private final MilvusUtil milvusUtil;
     private final VoiceService voiceService;
 
     // TTS 音频缓存：key = sessionId，value = 缓存的音频数据（无过期时间，前端请求后即删除）
@@ -1181,7 +1179,7 @@ public class AssistantServiceImpl implements AssistantService {
     }
 
     /**
-     * RAG 检索：从 Milvus 查询相关知识，注入 system prompt
+     * RAG 检索：从 pgvector 查询相关知识，注入 system prompt
      *
      * @param userAnswer 用户本轮回答
      * @param mode       面试模式（1=后端，2=前端）
@@ -1189,16 +1187,12 @@ public class AssistantServiceImpl implements AssistantService {
      */
     private String searchKnowledgeRef(String userAnswer, Integer mode) {
         try {
-            // 向量化用户回答
-            var embedding = embeddingModel.embed(userAnswer).content();
-            List<Float> vector = embedding.vectorAsList();
-            // 查 Milvus，取 topK=3 条
-            List<Long> knowledgeIds = milvusUtil.searchByVector(vector, 3, null, null);
-            if (knowledgeIds == null || knowledgeIds.isEmpty()) {
+            if (!knowledgeMapper.hasEmbeddings()) {
                 return "";
             }
-            // 回查 MySQL 获取知识详情
-            List<InterviewKnowledgeDO> knowledgeList = knowledgeMapper.selectBatchIds(knowledgeIds);
+            var embedding = embeddingModel.embed(userAnswer).content();
+            List<InterviewKnowledgeDO> knowledgeList = knowledgeMapper.searchByVector(
+                    embedding.vectorAsList().toString(), 3);
             if (knowledgeList == null || knowledgeList.isEmpty()) {
                 return "";
             }
