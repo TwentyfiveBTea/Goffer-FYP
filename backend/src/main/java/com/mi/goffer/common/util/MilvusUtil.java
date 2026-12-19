@@ -6,9 +6,7 @@ import com.mi.goffer.common.config.MilvusConfig;
 import com.mi.goffer.common.constant.MilvusConstant;
 import com.mi.goffer.dao.entity.InterviewKnowledgeDO;
 import io.milvus.client.MilvusClient;
-import io.milvus.client.MilvusServiceClient;
 import io.milvus.orm.iterator.QueryIterator;
-import io.milvus.param.ConnectParam;
 import io.milvus.param.MetricType;
 import io.milvus.param.R;
 import io.milvus.param.dml.InsertParam;
@@ -16,7 +14,6 @@ import io.milvus.param.dml.QueryIteratorParam;
 import io.milvus.param.dml.SearchParam;
 import io.milvus.response.QueryResultsWrapper;
 import io.milvus.response.SearchResultsWrapper;
-import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -25,7 +22,10 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * @Author: TwentyFiveBTea
@@ -40,18 +40,18 @@ public class MilvusUtil {
     private final MilvusConfig milvusConfig;
     private MilvusClient milvusClient;
 
-    /**
-     * 应用启动时连接 Zilliz
-     */
-    @PostConstruct
-    public void init() {
-        ConnectParam connectParam = ConnectParam.newBuilder()
-                .withUri(milvusConfig.getUri())
-                .withToken(milvusConfig.getToken())
-                .build();
-        milvusClient = new MilvusServiceClient(connectParam);
-        log.info("[Milvus] 连接成功");
-    }
+//    /**
+//     * 应用启动时连接 Zilliz
+//     */
+//    @PostConstruct
+//    public void init() {
+//        ConnectParam connectParam = ConnectParam.newBuilder()
+//                .withUri(milvusConfig.getUri())
+//                .withToken(milvusConfig.getToken())
+//                .build();
+//        milvusClient = new MilvusServiceClient(connectParam);
+//        log.info("[Milvus] 连接成功");
+//    }
 
     /**
      * 批量插入数据到 Milvus
