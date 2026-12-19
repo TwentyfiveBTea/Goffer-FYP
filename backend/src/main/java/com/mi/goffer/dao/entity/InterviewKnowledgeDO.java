@@ -1,10 +1,12 @@
 package com.mi.goffer.dao.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
+import com.mi.goffer.common.enums.EmbeddingStatusEnum;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
 import java.util.Date;
 
@@ -47,8 +49,45 @@ public class InterviewKnowledgeDO {
     private String chunkContent;
 
     /**
+     * 来源文档版本ID
+     */
+    private Long documentId;
+
+    /**
+     * 版本内切片序号
+     */
+    private Integer chunkIndex;
+
+    /**
+     * 切片摘要
+     */
+    private String chunkHash;
+
+    /**
+     * 切片字符数
+     */
+    private Integer characterCount;
+
+    /**
+     * 向量化状态
+     */
+    private EmbeddingStatusEnum embeddingStatus;
+
+    /**
+     * 失败原因
+     */
+    @ToString.Exclude
+    private String errorMessage;
+
+    /**
      * 创建时间
      */
     @TableField(fill = FieldFill.INSERT)
     private Date createTime;
+
+    /**
+     * 更新时间
+     */
+    @TableField(fill = FieldFill.INSERT_UPDATE)
+    private Date updateTime;
 }
