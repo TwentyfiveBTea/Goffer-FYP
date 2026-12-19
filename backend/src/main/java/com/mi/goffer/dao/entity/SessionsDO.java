@@ -1,11 +1,13 @@
 package com.mi.goffer.dao.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
+import com.mi.goffer.common.enums.MonitorSourceEnum;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.OffsetDateTime;
 import java.util.Date;
 
 /**
@@ -60,6 +62,26 @@ public class SessionsDO {
      * 参与本次压缩的消息id
      */
     private Long lastCompressedMessageId;
+
+    /**
+     * 面试关联的设备编号
+     */
+    private String deviceId;
+
+    /**
+     * 监测来源，未连接设备时为空
+     */
+    private MonitorSourceEnum monitorSource;
+
+    /**
+     * 面试开始时间
+     */
+    private OffsetDateTime interviewStartTime;
+
+    /**
+     * 面试结束时间
+     */
+    private OffsetDateTime interviewEndTime;
 
     /**
      * 创建时间
