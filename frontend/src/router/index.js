@@ -1,3 +1,4 @@
+import { adminRoutes, guardAdmin } from './admin'
 import { createRouter, createWebHistory } from 'vue-router'
 import Home from '@/views/Home/index.vue'
 import Login from '@/views/Login/index.vue'
@@ -13,6 +14,7 @@ import { useUserStore } from '@/stores/modules/user'
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
+    ...adminRoutes,
     {
       path: '/',
       component: Home,
@@ -77,6 +79,7 @@ if (import.meta.env.DEV) {
 }
 
 router.beforeEach((to) => {
+  if (to.meta.admin) return guardAdmin(to)
   const userStore = useUserStore()
   if (to.path !== '/login' && !userStore.token) {
     return '/login'
