@@ -2,11 +2,15 @@ package com.mi.goffer.dao.entity;
 
 import com.baomidou.mybatisplus.annotation.*;
 import com.baomidou.mybatisplus.extension.handlers.JacksonTypeHandler;
+import com.mi.goffer.common.enums.MonitorSourceEnum;
+import com.mi.goffer.common.enums.PsychologyStatusEnum;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import lombok.ToString;
 
+import java.math.BigDecimal;
 import java.util.Date;
 import java.util.Map;
 
@@ -69,14 +73,51 @@ public class ScoresDO {
     private String suggestion;
 
     /**
-     * 平均心率（单位：bpm）
+     * 监测统计来源
      */
-    private Integer avgHeartRate;
+    private MonitorSourceEnum monitorSource;
 
     /**
-     * 平均血氧（单位：%）
+     * 平均心率
      */
-    private Integer avgBloodOxygen;
+    private BigDecimal avgHeartRate;
+
+    /**
+     * 最高心率
+     */
+    private Integer maxHeartRate;
+
+    /**
+     * 最低心率
+     */
+    private Integer minHeartRate;
+
+    /**
+     * 平均血氧饱和度
+     */
+    private BigDecimal avgBloodOxygen;
+
+    /**
+     * 最高血氧饱和度
+     */
+    private BigDecimal maxBloodOxygen;
+
+    /**
+     * 最低血氧饱和度
+     */
+    private BigDecimal minBloodOxygen;
+
+    /**
+     * 心理回顾生成状态
+     */
+    private PsychologyStatusEnum psychologyStatus;
+
+    /**
+     * 心理回顾结果
+     */
+    @TableField(typeHandler = JacksonTypeHandler.class)
+    @ToString.Exclude
+    private Map<String, Object> psychologyResult;
 
     /**
      * 创建时间
