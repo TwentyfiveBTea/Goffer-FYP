@@ -1,5 +1,6 @@
 package com.mi.goffer.common.config;
 
+import com.mi.goffer.common.interceptor.AdminAuthInterceptor;
 import com.mi.goffer.common.interceptor.AuthInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
@@ -17,15 +18,20 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private final AuthInterceptor authInterceptor;
+    private final AdminAuthInterceptor adminAuthInterceptor;
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(adminAuthInterceptor)
+                .addPathPatterns("/goffer/admin/**")
+                .excludePathPatterns("/goffer/admin/login");
         registry.addInterceptor(authInterceptor)
                 .addPathPatterns("/**")
                 .excludePathPatterns(
+                        "/goffer/admin/**",
                         "/goffer/user/send-code",
                         "/goffer/user/authenticate"
-                ); // 无需任何权限
+                );
     }
 
     @Override

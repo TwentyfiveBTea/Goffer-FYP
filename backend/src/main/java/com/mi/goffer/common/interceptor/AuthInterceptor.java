@@ -39,8 +39,8 @@ public class AuthInterceptor implements HandlerInterceptor {
         try {
             userId = jwtUtil.parseUserId(token);
         } catch (Exception e) {
-            log.warn("解析用户ID失败: {}", e.getMessage());
-            throw new ClientException("用户未授权");
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            return false;
         }
 
         // 检查用户ID是否有效
@@ -62,10 +62,6 @@ public class AuthInterceptor implements HandlerInterceptor {
 
     @Override
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {
-        // 只有在没有异常的情况下才清理上下文
-        if (ex != null) {
-            UserContext.clear();
-        }
+        UserContext.clear();
     }
 }
-
