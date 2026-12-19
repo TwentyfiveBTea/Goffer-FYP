@@ -4,6 +4,14 @@
 !/LICENSE
 !/frontend/
 !/backend/
+!/tools/
+/tools/*
+!/tools/ppg-replay/
+/tools/ppg-replay/*
+!/tools/ppg-replay/replay.py
+!/tools/ppg-replay/test_replay.py
+!/tools/ppg-replay/requirements.txt
+!/tools/ppg-replay/README.md
 
 # 本地工具、助手配置和知识库（子目录同样适用）
 AGENTS.md
