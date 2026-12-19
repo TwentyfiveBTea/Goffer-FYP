@@ -26,7 +26,8 @@ public enum BaseErrorCode implements IErrorCode {
     USER_NOT_FOUND("0002301", "用户不存在"),
     TOKEN_INVALID("0002302", "Token已失效，请重新登录"),
     PASSWORD_ERROR("0002303", "密码错误"),
-    ADMIN_PASSWORD_ERROR("0002304", "管理员密码错误"),
+    ADMIN_PASSWORD_ERROR("0002304", "管理员账号或密码错误"),
+    ADMIN_LOGIN_LOCKED("0002305", "连续登录失败 5 次，已锁定 15 分钟"),
 
     // 邮件验证码（0003xxx）
     EMAIL_CODE_TOO_FREQUENT("0003300", "验证码发送过于频繁，请60秒后重试"),
