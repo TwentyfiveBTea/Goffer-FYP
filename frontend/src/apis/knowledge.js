@@ -10,8 +10,8 @@ const timeout = 60000
 
 export const jobs = { FRONTEND: '前端', BACKEND: '后端', COMMON: '通用' }
 
-export function listDocuments() {
-  return adminRequest.get(path)
+export function listDocuments(deleted = false) {
+  return adminRequest.get(path, { params: { deleted } })
 }
 
 export function getDocument(id) {
@@ -62,6 +62,12 @@ export function cancelImport(id) {
 
 export function retryImport(id) {
   return adminRequest.post(tasksPath + '/' + id + '/retry')
+}
+
+export function setDocumentDeleted(id, deleted) {
+  return deleted
+    ? adminRequest.delete(path + '/' + id)
+    : adminRequest.post(path + '/' + id + '/restore')
 }
 
 const chunksPath = '/knowledge/chunks'

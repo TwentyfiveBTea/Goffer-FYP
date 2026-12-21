@@ -10,6 +10,7 @@ import {
   previewDocuments,
   submitImport,
   setDocumentActive,
+  setDocumentDeleted,
 } from '@/apis/knowledge'
 import DocumentPreview from './DocumentPreview.vue'
 
@@ -20,6 +21,7 @@ import DocumentPreview from './DocumentPreview.vue'
  */
 const router = useRouter()
 const documents = ref([])
+const recycle = ref(false)
 const queue = ref([])
 const input = ref()
 const loading = ref(false)
@@ -39,7 +41,7 @@ async function refresh() {
   loading.value = true
   error.value = ''
   try {
-    documents.value = await listDocuments()
+    documents.value = await listDocuments(recycle.value)
   } catch (ex) {
     error.value = ex.message
   } finally {
@@ -81,7 +83,14 @@ async function openDocument(row) {
   try {
     const detail = await getDocument(row.id)
     queue.value = [
-      { ...detail, jobDirection: row.jobDirection, readOnly: true, excluded: new Set(), edits: {} },
+      {
+        ...detail,
+        manual: row.manual,
+        jobDirection: row.jobDirection,
+        readOnly: true,
+        excluded: new Set(),
+        edits: {},
+      },
     ]
   } catch (ex) {
     ElMessage.error(ex.message)
@@ -94,22 +103,61 @@ function viewTasks(row) {
   router.push({ path: '/admin/knowledge/tasks', query: { document: row.id } })
 }
 
+async function changeDeleted(row) {
+  const deleting = !recycle.value
+  try {
+    await ElMessageBox.confirm(
+      deleting
+        ? '该版本将移入回收站并停止参与检索。原文、切片和向量均会保留。'
+        : '恢复后不会自动发布，当前生效版本保持不变。',
+      row.name + ' · v' + row.version,
+      {
+        confirmButtonText: deleting ? '移入回收站' : '恢复文档',
+        cancelButtonText: '取消',
+        type: 'warning',
+      },
+    )
+  } catch {
+    return
+  }
+  loading.value = true
+  try {
+    await setDocumentDeleted(row.id, deleting)
+    ElMessage.success(deleting ? '已移入回收站' : '文档已恢复')
+  } catch (ex) {
+    ElMessage.error(ex.message)
+  } finally {
+    await refresh()
+  }
+}
+
+function switchList() {
+  recycle.value = !recycle.value
+  search.value = ''
+  refresh()
+}
+
 async function manage(row) {
   if (loading.value) return
   if (['PROCESSING', 'FAILED'].includes(row.status)) return viewTasks(row)
   const importing = row.status === 'DRAFT'
   const action = importing ? '确认导入' : row.active ? '停用' : '启用'
+  const warning = importing && row.replacesEdits ? '发布后将替换现有手工修改，旧版仍可回滚。' : ''
   const description = importing
     ? '将调用向量模型处理未复用的切片，可能产生费用。全部成功后自动替换同组生效版本，关闭页面不影响任务。'
     : row.active
       ? '停用后该文档将不再参与检索，历史版本仍会保留。'
       : '将切换至此版本，同组原生效版本会停用。无需重新生成向量。'
   try {
-    await ElMessageBox.confirm(description, action + ' · ' + row.name + ' v' + row.version, {
-      confirmButtonText: action,
-      cancelButtonText: '取消',
-      type: 'warning',
-    })
+    await ElMessageBox.confirm(
+      warning + description,
+      action + ' · ' + row.name + ' v' + row.version,
+      {
+        confirmButtonText: action,
+        cancelButtonText: '取消',
+        type: 'warning',
+      },
+    )
   } catch {
     return
   }
@@ -137,10 +185,20 @@ onMounted(refresh)
 
 <template>
   <div class="heading">
-    <h1>文档管理</h1>
-    <el-button type="primary" :icon="Upload" :disabled="loading" @click="input.click()"
-      >上传文档</el-button
-    >
+    <h1>{{ recycle ? '文档回收站' : '文档管理' }}</h1>
+    <div>
+      <el-button :disabled="loading" @click="switchList">{{
+        recycle ? '返回文档' : '回收站'
+      }}</el-button>
+      <el-button
+        v-if="!recycle"
+        type="primary"
+        :icon="Upload"
+        :disabled="loading"
+        @click="input.click()"
+        >上传文档</el-button
+      >
+    </div>
   </div>
   <input
     ref="input"
@@ -157,6 +215,7 @@ onMounted(refresh)
     </div>
     <template v-else>
       <button
+        v-if="!recycle"
         class="drop"
         :class="{ dragging, large: !documents.length }"
         @click="input.click()"
@@ -187,12 +246,14 @@ onMounted(refresh)
       <el-table
         :data="filtered"
         row-key="id"
-        :empty-text="search ? '没有匹配的文档' : '尚未保存文档，上传后可先预览切片'"
+        :empty-text="
+          search ? '没有匹配的文档' : recycle ? '回收站为空' : '尚未保存文档，上传后可先预览切片'
+        "
       >
         <el-table-column label="文档名称" min-width="200" show-overflow-tooltip>
           <template #default="{ row }"
-            ><button class="name" @click="openDocument(row)">
-              <el-icon><Document /></el-icon>{{ row.name }}
+            ><button class="name" :disabled="recycle" @click="openDocument(row)">
+              <el-icon><Document /></el-icon>{{ row.name }}{{ row.edited ? ' · 已手改' : '' }}
             </button></template
           >
         </el-table-column>
@@ -218,19 +279,24 @@ onMounted(refresh)
             new Date(row.createdAt).toLocaleString('zh-CN', { hour12: false })
           }}</template></el-table-column
         >
-        <el-table-column fixed="right" width="140" label="操作"
+        <el-table-column fixed="right" :width="recycle ? 82 : 182" label="操作"
           ><template #default="{ row }"
-            ><el-button link type="primary" @click="openDocument(row)">查看</el-button>
-            <el-button link type="primary" @click="manage(row)">{{
-              row.status === 'DRAFT'
-                ? '确认导入'
-                : row.status === 'READY'
-                  ? row.active
-                    ? '停用'
-                    : '启用'
-                  : '查看任务'
-            }}</el-button></template
-          ></el-table-column
+            ><template v-if="!recycle"
+              ><el-button link type="primary" @click="openDocument(row)">查看</el-button>
+              <el-button link type="primary" @click="manage(row)">{{
+                row.status === 'DRAFT'
+                  ? '确认导入'
+                  : row.status === 'READY'
+                    ? row.active
+                      ? '停用'
+                      : '启用'
+                    : '查看任务'
+              }}</el-button></template
+            >
+            <el-button link :type="recycle ? 'primary' : 'danger'" @click="changeDeleted(row)">{{
+              recycle ? '恢复' : '删除'
+            }}</el-button>
+          </template></el-table-column
         >
       </el-table>
     </template>
@@ -252,6 +318,8 @@ onMounted(refresh)
   gap: 12px;
 }
 .heading {
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 24px;
 }
 h1 {

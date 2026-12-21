@@ -253,8 +253,10 @@ async function save() {
         }}</span>
         <div class="actions">
           <el-button @click="closePreview" :disabled="busy">关闭</el-button>
-          <el-button v-if="current.readOnly" @click="revise">编辑为新版本</el-button>
-          <template v-else>
+          <el-button v-if="current.readOnly && !current.manual" @click="revise"
+            >编辑为新版本</el-button
+          >
+          <template v-else-if="!current.readOnly">
             <el-button
               v-if="dirty || current.revising"
               type="primary"
