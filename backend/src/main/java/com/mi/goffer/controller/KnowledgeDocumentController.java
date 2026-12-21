@@ -52,8 +52,26 @@ public class KnowledgeDocumentController {
      * 查询文档版本列表。
      */
     @GetMapping
-    public Result<List<KnowledgeDocumentRespDTO>> list() {
-        return Results.success(service.list());
+    public Result<List<KnowledgeDocumentRespDTO>> list(@RequestParam(defaultValue = "false") boolean deleted) {
+        return Results.success(service.list(deleted));
+    }
+
+    /**
+     * 将指定版本移入回收站。
+     */
+    @DeleteMapping("/{id}")
+    public Result<Void> delete(@PathVariable long id) {
+        service.setDeleted(id, true);
+        return Results.success();
+    }
+
+    /**
+     * 恢复指定版本，不自动切换生效版本。
+     */
+    @PostMapping("/{id}/restore")
+    public Result<Void> restore(@PathVariable long id) {
+        service.setDeleted(id, false);
+        return Results.success();
     }
 
     /**

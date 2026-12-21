@@ -26,9 +26,14 @@ public interface KnowledgeDocumentService {
     KnowledgeDraftRespDTO save(MultipartFile file, KnowledgeDraftReqDTO request);
 
     /**
-     * 列出未删除文档的版本。
+     * 按回收站状态列出文档版本。
      */
-    List<KnowledgeDocumentRespDTO> list();
+    List<KnowledgeDocumentRespDTO> list(boolean deleted);
+
+    /**
+     * 逻辑删除或恢复文档版本。
+     */
+    void setDeleted(long id, boolean deleted);
 
     /**
      * 读取指定版本的原文和实际保留的切片。

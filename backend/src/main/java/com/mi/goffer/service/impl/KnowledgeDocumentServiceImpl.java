@@ -13,6 +13,7 @@ import com.mi.goffer.dao.entity.InterviewKnowledgeDO;
 import com.mi.goffer.dao.entity.KnowledgeDocumentsDO;
 import com.mi.goffer.dao.mapper.InterviewKnowledgeMapper;
 import com.mi.goffer.dao.mapper.KnowledgeDocumentsMapper;
+import com.mi.goffer.dao.mapper.KnowledgeImportTasksMapper;
 import com.mi.goffer.dto.req.KnowledgeDraftReqDTO;
 import com.mi.goffer.dto.resp.KnowledgeDocumentRespDTO;
 import com.mi.goffer.dto.resp.KnowledgeDraftRespDTO;
@@ -21,6 +22,7 @@ import com.mi.goffer.service.KnowledgeDocumentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.nio.charset.StandardCharsets;
@@ -46,6 +48,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     private final MarkdownChunkParser parser;
     private final KnowledgeStorage storage;
     private final KnowledgeVersionWriter writer;
+    private final KnowledgeImportTasksMapper tasks;
 
     @Value("${langchain4j.open-ai.embedding-model.model-name}")
     private String embeddingModel;
@@ -209,9 +212,9 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
      * 列表不暴露对象键及原文。
      */
     @Override
-    public List<KnowledgeDocumentRespDTO> list() {
+    public List<KnowledgeDocumentRespDTO> list(boolean deleted) {
         return documents.selectList(Wrappers.<KnowledgeDocumentsDO>lambdaQuery()
-                .eq(KnowledgeDocumentsDO::getIsDeleted, false)
+                .eq(KnowledgeDocumentsDO::getIsDeleted, deleted)
                 .orderByDesc(KnowledgeDocumentsDO::getCreateTime, KnowledgeDocumentsDO::getDocumentId))
                 .stream().map(doc -> new KnowledgeDocumentRespDTO(doc.getDocumentId().toString(),
                         doc.getDocumentName(), doc.getVersion(), doc.getCategory(), doc.getJobDirection(),
@@ -239,5 +242,24 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
                 .toList();
         return new KnowledgePreviewRespDTO(doc.getDocumentName(), doc.getCategory(), chunks,
                 reader.decode(bytes, doc.getDocumentName()));
+    }
+
+    /**
+     * 逻辑删除同时停用，恢复后由管理员显式选择是否启用。
+     */
+    @Override
+    @Transactional
+    public void setDeleted(long id, boolean deleted) {
+        tasks.lockQueue();
+        KnowledgeDocumentsDO doc = documents.selectById(id);
+        if (doc == null || doc.getIsDeleted() == deleted) {
+            throw new ClientException("版本状态已变化，请刷新后重试");
+        }
+        if (tasks.busy(doc.getDocumentGroupId())) {
+            throw new ClientException("文档正在导入，暂时无法删除或恢复");
+        }
+        doc.setIsActive(false);
+        doc.setIsDeleted(deleted);
+        documents.updateById(doc);
     }
 }
