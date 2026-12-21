@@ -3,6 +3,7 @@ package com.mi.goffer.common.interceptor;
 import com.mi.goffer.common.context.UserContext;
 import com.mi.goffer.common.convention.exception.ClientException;
 import com.mi.goffer.common.util.JwtUtil;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +26,10 @@ public class AuthInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        // 容器转发到 /error 时保留原始状态，避免将管理员令牌再次当作用户令牌解析。
+        if (request.getDispatcherType() == DispatcherType.ERROR) {
+            return true;
+        }
         // 从请求头提取 Token
         String authHeader = request.getHeader("Authorization");
 

@@ -31,7 +31,8 @@ adminRequest.interceptors.response.use(
     if (response?.status === 401 && config.headers.Authorization === `Bearer ${admin.token}`) {
       admin.clear()
     }
-    const message = response?.status < 500 && response.data?.message
+    const message =
+      (response?.status < 500 || response?.data?.code === '0000200') && response.data?.message
     return Promise.reject(new Error(message || '无法连接管理服务，请稍后重试'))
   },
 )
