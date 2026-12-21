@@ -29,6 +29,11 @@ export const sections = [
 export const adminHome = '/admin/knowledge/documents'
 export const adminLogin = '/admin/login'
 
+const pages = {
+  documents: () => import('@/views/Admin/Documents.vue'),
+  tasks: () => import('@/views/Admin/ImportTasks.vue'),
+}
+
 export const adminRoutes = [
   {
     path: adminLogin,
@@ -43,10 +48,7 @@ export const adminRoutes = [
     children: sections.map((section) => ({
       path: 'knowledge/' + section.path,
       meta: section,
-      component:
-        section.path === 'documents'
-          ? () => import('@/views/Admin/Documents.vue')
-          : () => import('@/views/Admin/Section.vue'),
+      component: pages[section.path] || (() => import('@/views/Admin/Section.vue')),
     })),
   },
   { path: '/admin/:pathMatch(.*)*', redirect: adminHome },
