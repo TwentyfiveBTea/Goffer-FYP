@@ -43,7 +43,10 @@ export const adminRoutes = [
     children: sections.map((section) => ({
       path: 'knowledge/' + section.path,
       meta: section,
-      component: () => import('@/views/Admin/Section.vue'),
+      component:
+        section.path === 'documents'
+          ? () => import('@/views/Admin/Documents.vue')
+          : () => import('@/views/Admin/Section.vue'),
     })),
   },
   { path: '/admin/:pathMatch(.*)*', redirect: adminHome },
