@@ -30,6 +30,7 @@ export const adminHome = '/admin/knowledge/documents'
 export const adminLogin = '/admin/login'
 
 const pages = {
+  chunks: () => import('@/views/Admin/Chunks.vue'),
   documents: () => import('@/views/Admin/Documents.vue'),
   tasks: () => import('@/views/Admin/ImportTasks.vue'),
 }

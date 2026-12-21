@@ -63,3 +63,19 @@ export function cancelImport(id) {
 export function retryImport(id) {
   return adminRequest.post(tasksPath + '/' + id + '/retry')
 }
+
+const chunksPath = '/knowledge/chunks'
+
+export function listChunks(params) {
+  return adminRequest.get(chunksPath, { params })
+}
+
+export function getChunkContent(id) {
+  return adminRequest.get(chunksPath + '/' + id)
+}
+
+export function saveChunk(id, data) {
+  return id
+    ? adminRequest.put(chunksPath + '/' + id, data, { timeout })
+    : adminRequest.post(chunksPath, data, { timeout })
+}
