@@ -124,6 +124,6 @@ public class AdminAuthServiceImpl implements AdminAuthService {
      */
     @Override
     public void logout(AdminSession session) {
-        redis.delete(SESSION_PREFIX + session.sessionId());
+        redis.delete(SESSION_PREFIX + session.getSessionId());
     }
 }

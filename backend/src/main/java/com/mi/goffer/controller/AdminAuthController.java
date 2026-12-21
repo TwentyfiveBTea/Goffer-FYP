@@ -45,7 +45,7 @@ public class AdminAuthController {
      */
     @GetMapping("/info")
     public Result<Map<String, Object>> info(@RequestAttribute(AdminSession.ATTRIBUTE) AdminSession session) {
-        return Results.success(Map.of("username", session.username(), "expiresAt", session.expiresAt()));
+        return Results.success(Map.of("username", session.getUsername(), "expiresAt", session.getExpiresAt()));
     }
 
     /**
