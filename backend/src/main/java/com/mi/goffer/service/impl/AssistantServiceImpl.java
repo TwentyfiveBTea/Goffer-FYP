@@ -255,52 +255,16 @@ public class AssistantServiceImpl implements AssistantService {
         }
         // 流式响应
         StringBuffer fullResponse = new StringBuffer();
-        // JSON 块过滤状态机：记录当前是否处于 ```json ... ``` 块内
-        final boolean[] inJsonBlock = {false};
-        // 缓存已进入 JSON 块时的上一个字符，用于检测 ``` 开头
-        final StringBuffer jsonBuffer = new StringBuffer();
+        ScoreBlockFilter scoreFilter = new ScoreBlockFilter();
         return Flux.create(emitter -> streamingChatModel.chat(messageList, new StreamingChatResponseHandler() {
             @Override
             public void onPartialResponse(String partialResponse) {
                 fullResponse.append(partialResponse);
-                StringBuilder filtered = new StringBuilder();
-                for (char c : partialResponse.toCharArray()) {
-                    if (inJsonBlock[0]) {
-                        // 处于 JSON 块内，累积直到检测到结束标记
-                        jsonBuffer.append(c);
-                        if (jsonBuffer.length() >= 4) {
-                            String tail = jsonBuffer.substring(jsonBuffer.length() - 4);
-                            if (tail.equals("```\n") || tail.equals("```")) {
-                                inJsonBlock[0] = false;
-                                jsonBuffer.setLength(0);
-                            }
-                        }
-                    } else {
-                        // 正常内容，检查是否进入 JSON 块
-                        jsonBuffer.append(c);
-                        if (jsonBuffer.length() >= 7) {
-                            String tail = jsonBuffer.substring(jsonBuffer.length() - 7);
-                            if (tail.equals("```json\n") || tail.equals("```json")) {
-                                // 进入 JSON 块，删除 ```json\n 部分
-                                filtered.deleteCharAt(filtered.length() - 1); // 去掉末尾换行符残留
-                                jsonBuffer.setLength(0);
-                                inJsonBlock[0] = true;
-                            } else {
-                                // 不是 JSON 开头，保留当前字符
-                                filtered.append(c);
-                                if (jsonBuffer.length() > 7) {
-                                    jsonBuffer.deleteCharAt(0);
-                                }
-                            }
-                        } else {
-                            filtered.append(c);
-                        }
-                    }
-                }
+                String filtered = scoreFilter.accept(partialResponse);
                 if (filtered.length() > 0) {
                     emitter.next(InterviewRespDTO.builder()
                             .sessionId(finalSessionId)
-                            .content(filtered.toString())
+                            .content(filtered)
                             .build());
                 }
             }
@@ -308,6 +272,10 @@ public class AssistantServiceImpl implements AssistantService {
             @Override
             public void onCompleteResponse(ChatResponse completeResponse) {
                 String aiResponse = fullResponse.toString();
+                if (!scoreFilter.pending.isEmpty()) {
+                    emitter.next(InterviewRespDTO.builder().sessionId(finalSessionId)
+                            .content(scoreFilter.pending).build());
+                }
                 // 持久化 AI 响应
                 MessagesDO aiMessageDO = MessagesDO.builder()
                         .sessionId(finalSessionId)
@@ -581,8 +549,7 @@ public class AssistantServiceImpl implements AssistantService {
 
         // 流式响应
         StringBuffer fullResponse = new StringBuffer();
-        final boolean[] inJsonBlock = {false};
-        final StringBuffer jsonBuffer = new StringBuffer();
+        ScoreBlockFilter scoreFilter = new ScoreBlockFilter();
         // 行级缓冲：用于流式输出时检测并过滤整行
         final StringBuilder lineBuffer = new StringBuilder();
         final boolean[] isFilteringLine = {false};
@@ -593,80 +560,21 @@ public class AssistantServiceImpl implements AssistantService {
                 fullResponse.append(partialResponse);
                 StringBuilder filtered = new StringBuilder();
 
-                for (char c : partialResponse.toCharArray()) {
-                    if (inJsonBlock[0]) {
-                        // 处于 JSON 块内，累积直到检测到结束标记
-                        jsonBuffer.append(c);
-                        if (jsonBuffer.length() >= 4) {
-                            String tail = jsonBuffer.substring(jsonBuffer.length() - 4);
-                            if (tail.equals("```\n") || tail.equals("```")) {
-                                inJsonBlock[0] = false;
-                                jsonBuffer.setLength(0);
-                            }
-                        }
-                    } else {
-                        // 正常内容，检查是否进入 JSON 块
-                        jsonBuffer.append(c);
-                        if (jsonBuffer.length() >= 7) {
-                            String tail = jsonBuffer.substring(jsonBuffer.length() - 7);
-                            if (tail.equals("```json\n") || tail.equals("```json")) {
-                                // 进入 JSON 块，删除 ```json\n 部分
-                                filtered.deleteCharAt(filtered.length() - 1);
-                                jsonBuffer.setLength(0);
-                                inJsonBlock[0] = true;
-                            } else {
-                                // 不是 JSON 开头，正常处理字符
-                                if (jsonBuffer.length() > 7) {
-                                    jsonBuffer.deleteCharAt(0);
-                                }
-
-                                // 处理字符
-                                if (isFilteringLine[0]) {
-                                    // 当前处于过滤状态，跳过该行所有字符直到换行
-                                    if (c == '\n') {
-                                        isFilteringLine[0] = false;
-                                        lineBuffer.setLength(0);
-                                    }
-                                } else {
-                                    // 正常状态，添加到行缓冲区
-                                    lineBuffer.append(c);
-                                    String currentBuffer = lineBuffer.toString();
-
-                                    // 检查是否需要进入过滤状态（检测缓冲区结尾）
-                                    if (shouldStartFiltering(currentBuffer)) {
-                                        isFilteringLine[0] = true;
-                                        // 删除已添加到过滤结果的该行内容
-                                        // 找到最后一个换行符的位置
-                                        int lastNewline = filtered.lastIndexOf("\n");
-                                        if (lastNewline >= 0) {
-                                            filtered.setLength(lastNewline + 1);
-                                        } else {
-                                            filtered.setLength(0);
-                                        }
-                                    } else {
-                                        // 正常输出
-                                        filtered.append(c);
-                                    }
-
-                                    // 如果是换行符，重置行缓冲区
-                                    if (c == '\n') {
-                                        lineBuffer.setLength(0);
-                                    }
-                                }
-                            }
+                for (char c : scoreFilter.accept(partialResponse).toCharArray()) {
+                    if (!isFilteringLine[0]) {
+                        lineBuffer.append(c);
+                        if (shouldStartFiltering(lineBuffer.toString())) {
+                            isFilteringLine[0] = true;
+                            filtered.setLength(filtered.lastIndexOf("\n") + 1);
                         } else {
-                            // 不到7个字符，正常处理
-                            if (!isFilteringLine[0]) {
-                                filtered.append(c);
-                            }
-                            lineBuffer.append(c);
-                            if (c == '\n') {
-                                lineBuffer.setLength(0);
-                            }
+                            filtered.append(c);
                         }
                     }
+                    if (c == '\n') {
+                        lineBuffer.setLength(0);
+                        isFilteringLine[0] = false;
+                    }
                 }
-
                 if (filtered.length() > 0) {
                     onPartial.accept(filtered.toString());
                 }
@@ -675,8 +583,11 @@ public class AssistantServiceImpl implements AssistantService {
             @Override
             public void onCompleteResponse(ChatResponse completeResponse) {
                 String aiResponse = fullResponse.toString();
+                if (!scoreFilter.pending.isEmpty() && !isFilteringLine[0]) {
+                    onPartial.accept(scoreFilter.pending);
+                }
                 // 最终过滤：移除所有引导性文字和评价（兜底处理）
-                String filteredForTts = filterInterviewOutput(aiResponse);
+                String filteredForTts = filterInterviewOutput(JSON_PATTERN.matcher(aiResponse).replaceAll(""));
                 // 持久化 AI 响应（保留完整内容，包括 JSON）
                 messagesMapper.insert(MessagesDO.builder()
                         .sessionId(sessionId)
@@ -696,6 +607,36 @@ public class AssistantServiceImpl implements AssistantService {
                 onError.accept(error);
             }
         });
+    }
+
+    /**
+     * 评分块位于回复末尾。跨分片只保留可能属于起始标记的后缀，原始响应仍用于评分入库。
+     */
+    private static class ScoreBlockFilter {
+
+        private static final String MARKER = "```json";
+        private String pending = "";
+        private boolean scoring;
+
+        private String accept(String chunk) {
+            if (scoring) {
+                return "";
+            }
+            String text = pending + chunk;
+            pending = "";
+            int start = text.indexOf(MARKER);
+            if (start >= 0) {
+                scoring = true;
+                return text.substring(0, start);
+            }
+            for (int length = Math.min(text.length(), MARKER.length() - 1); length > 0; length--) {
+                if (text.endsWith(MARKER.substring(0, length))) {
+                    pending = text.substring(text.length() - length);
+                    return text.substring(0, text.length() - length);
+                }
+            }
+            return text;
+        }
     }
 
     /**
