@@ -67,4 +67,19 @@ public class KnowledgeDocumentRespDTO {
      * 是否为当前生效版本
      */
     private final boolean active;
+
+    /**
+     * 是否手动录入
+     */
+    private final boolean manual;
+
+    /**
+     * 是否经过编辑
+     */
+    private final boolean edited;
+
+    /**
+     * 是否覆盖已有编辑
+     */
+    private final boolean replacesEdits;
 }

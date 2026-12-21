@@ -19,29 +19,23 @@ import com.mi.goffer.dto.resp.KnowledgeDraftRespDTO;
 import com.mi.goffer.dto.resp.KnowledgePreviewRespDTO;
 import com.mi.goffer.service.KnowledgeDocumentService;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * @Author: TwentyfiveBTea
  * @Date: 2026/12/20
  * @Description: 知识文档预览、版本判重和草稿持久化
  */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
@@ -51,7 +45,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     private final KnowledgeMarkdownReader reader;
     private final MarkdownChunkParser parser;
     private final KnowledgeStorage storage;
-    private final TransactionTemplate transaction;
+    private final KnowledgeVersionWriter writer;
 
     @Value("${langchain4j.open-ai.embedding-model.model-name}")
     private String embeddingModel;
@@ -76,15 +70,33 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
     @Override
     public synchronized KnowledgeDraftRespDTO save(MultipartFile file, KnowledgeDraftReqDTO request) {
         String name = reader.name(file);
+        if (name.startsWith(KnowledgeChunkServiceImpl.MANUAL_PREFIX)) {
+            throw new ClientException("此名称为手动录入文档保留，请修改文件名");
+        }
         byte[] bytes = reader.read(file);
-        String hash = digest(bytes);
+        String hash = KnowledgeVersionWriter.digest(bytes);
         List<Chunk> chunks = parser.parse(reader.decode(bytes, name));
         String category = request.getCategory().strip();
         long id = IdWorker.getId();
         List<InterviewKnowledgeDO> rows = prepare(chunks, request, id, category);
-        String selection = rows.stream().map(InterviewKnowledgeDO::getChunkHash).collect(Collectors.joining());
-        Map<String, Object> config = Map.of("size", MarkdownChunkParser.SIZE, "overlap", MarkdownChunkParser.OVERLAP,
-                "minimum", MarkdownChunkParser.MINIMUM, "selection", digest(selection.getBytes(StandardCharsets.UTF_8)));
+        Map<String, Object> config = new HashMap<>();
+        config.put("size", MarkdownChunkParser.SIZE);
+        config.put("overlap", MarkdownChunkParser.OVERLAP);
+        config.put("minimum", MarkdownChunkParser.MINIMUM);
+        config.put("selection", KnowledgeVersionWriter.selection(rows));
+        List<Integer> edited = new ArrayList<>();
+        int kept = 0;
+        for (int i = 0; i < chunks.size(); i++) {
+            if (!request.getExcluded().contains(i)) {
+                if (request.getEdits().containsKey(i)) {
+                    edited.add(kept);
+                }
+                kept++;
+            }
+        }
+        if (!edited.isEmpty()) {
+            config.put("edited", edited);
+        }
 
         KnowledgeDocumentsDO doc = KnowledgeDocumentsDO.builder()
                 .documentId(id).documentName(name).fileType("md").fileSize((long) bytes.length).fileHash(hash)
@@ -95,7 +107,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         if (conflict != null) {
             return conflict;
         }
-        persist(doc, rows, bytes);
+        writer.persist(doc, rows, bytes, false);
         return new KnowledgeDraftRespDTO("已保存草稿 v" + doc.getVersion(), null, Long.toString(id));
     }
 
@@ -108,6 +120,11 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         List<KnowledgeDocumentsDO> matches = documents.selectList(Wrappers.<KnowledgeDocumentsDO>lambdaQuery()
                 .and(q -> q.eq(KnowledgeDocumentsDO::getDocumentName, name).or().eq(KnowledgeDocumentsDO::getFileHash, hash))
                 .orderByDesc(KnowledgeDocumentsDO::getVersion, KnowledgeDocumentsDO::getDocumentId));
+        KnowledgeDocumentsDO protectedVersion = matches.stream().filter(item -> name.equals(item.getDocumentName())
+                && item.getIsActive() && item.getChunkConfig().containsKey("edited")).findFirst().orElse(null);
+        if (protectedVersion != null) {
+            doc.getChunkConfig().put("baseVersion", protectedVersion.getDocumentId().toString());
+        }
         KnowledgeDocumentsDO latest = null;
         KnowledgeDocumentsDO duplicate = null;
         for (KnowledgeDocumentsDO item : matches) {
@@ -126,11 +143,16 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
                 duplicate = item;
             }
         }
-        String confirmation = (latest == null ? "" : latest.getDocumentId()) + ":"
+        String confirmation = (protectedVersion == null ? "" : protectedVersion.getDocumentId() + ":")
+                + (latest == null ? "" : latest.getDocumentId()) + ":"
                 + (duplicate == null ? "" : duplicate.getDocumentId());
         if ((latest != null || duplicate != null) && !confirmation.equals(confirmed)) {
             String message = duplicate == null ? "" : "内容与《" + duplicate.getDocumentName() + "》相同。";
             message += latest == null ? "仍要保存为独立文档吗？" : "同名文档已存在，确认创建新版本吗？";
+            if (protectedVersion != null) {
+                message = "生效版本 v" + protectedVersion.getVersion()
+                        + " 含手工修改的切片。发布重导版本将替换这些修改，旧版仍可回滚。" + message;
+            }
             return new KnowledgeDraftRespDTO(message, confirmation, null);
         }
 
@@ -139,26 +161,6 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         doc.setVersion(latest == null ? 1 : latest.getVersion() + 1);
         doc.setFilePath("documents/" + groupId + "/" + doc.getDocumentId() + ".md");
         return null;
-    }
-
-    /**
-     * 原文写入后再开启短事务，切片与版本元数据共同提交。
-     */
-    private void persist(KnowledgeDocumentsDO doc, List<InterviewKnowledgeDO> rows, byte[] bytes) {
-        storage.put(doc.getFilePath(), bytes);
-        try {
-            transaction.executeWithoutResult(status -> {
-                documents.insert(doc);
-                knowledge.insert(rows, 200);
-            });
-        } catch (RuntimeException ex) {
-            try {
-                storage.discard(doc.getFilePath());
-            } catch (RuntimeException cleanup) {
-                log.error("知识草稿对象清理失败，文档编号 {}", doc.getDocumentId(), cleanup);
-            }
-            throw ex;
-        }
     }
 
     /**
@@ -190,11 +192,10 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             if (chunk.getSubCategory().length() > 255) {
                 throw new ClientException("一级标题长度不能超过 255 字符");
             }
-            String input = chunk.getSubCategory() + "\0" + chunk.getTitle() + "\0" + content;
             rows.add(InterviewKnowledgeDO.builder()
                     .documentId(id).category(category).subCategory(chunk.getSubCategory())
                     .chunkIndex(rows.size()).chunkTitle(chunk.getTitle()).chunkContent(content)
-                    .chunkHash(digest(input.getBytes(StandardCharsets.UTF_8)))
+                    .chunkHash(KnowledgeVersionWriter.chunkHash(chunk.getSubCategory(), chunk.getTitle(), content))
                     .characterCount(content.codePointCount(0, content.length()))
                     .embeddingStatus(EmbeddingStatusEnum.PENDING).build());
         }
@@ -202,17 +203,6 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             throw new ClientException("请至少保留一个有效切片");
         }
         return rows;
-    }
-
-    /**
-     * 对原文及最终切片分别生成稳定摘要。
-     */
-    private String digest(byte[] bytes) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException(ex);
-        }
     }
 
     /**
@@ -225,7 +215,9 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
                 .orderByDesc(KnowledgeDocumentsDO::getCreateTime, KnowledgeDocumentsDO::getDocumentId))
                 .stream().map(doc -> new KnowledgeDocumentRespDTO(doc.getDocumentId().toString(),
                         doc.getDocumentName(), doc.getVersion(), doc.getCategory(), doc.getJobDirection(),
-                        doc.getChunkCount(), doc.getFileSize(), doc.getStatus(), doc.getCreateTime(), doc.getIsActive())).toList();
+                        doc.getChunkCount(), doc.getFileSize(), doc.getStatus(), doc.getCreateTime(), doc.getIsActive(),
+                        "MANUAL".equals(doc.getChunkStrategy()), doc.getChunkConfig().containsKey("edited"),
+                        doc.getChunkConfig().containsKey("baseVersion") && !"MANUAL".equals(doc.getChunkStrategy()))).toList();
     }
 
     /**
@@ -238,7 +230,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
             throw new ClientException("文档不存在或已删除");
         }
         byte[] bytes = storage.read(doc.getFilePath());
-        if (!digest(bytes).equals(doc.getFileHash())) {
+        if (!KnowledgeVersionWriter.digest(bytes).equals(doc.getFileHash())) {
             throw new ClientException("原文校验失败，请检查对象存储");
         }
         List<Chunk> chunks = knowledge.selectList(Wrappers.<InterviewKnowledgeDO>lambdaQuery()

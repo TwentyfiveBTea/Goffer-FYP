@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -85,6 +86,13 @@ public class KnowledgeImportServiceImpl implements KnowledgeImportService {
         if (tasks.selectCount(Wrappers.<KnowledgeImportTasksDO>lambdaQuery()
                 .eq(KnowledgeImportTasksDO::getStatus, KnowledgeTaskStatusEnum.PENDING)) >= config.getQueueSize()) {
             throw new ClientException("等待队列已满，请稍后重试");
+        }
+        Long active = documents.activeId(doc.getDocumentGroupId());
+        Object base = doc.getChunkConfig().get("baseVersion");
+        boolean basedOnVersion = doc.getChunkConfig().containsKey("baseVersion") || "MANUAL".equals(doc.getChunkStrategy());
+        if ((basedOnVersion && !Objects.equals(base, Objects.toString(active, null)))
+                || (!basedOnVersion && active != null && documents.selectById(active).getChunkConfig().containsKey("edited"))) {
+            throw new ClientException("生效版本已改变，为避免覆盖手工修改，请从当前版本重新操作");
         }
         long id = doc.getDocumentId();
         if (doc.getChunkCount() < 1 || chunks.selectCount(Wrappers.<InterviewKnowledgeDO>lambdaQuery()
