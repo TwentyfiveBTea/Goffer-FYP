@@ -79,7 +79,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
         byte[] bytes = reader.read(file);
         String hash = digest(bytes);
         List<Chunk> chunks = parser.parse(reader.decode(bytes, name));
-        String category = request.category().strip();
+        String category = request.getCategory().strip();
         long id = IdWorker.getId();
         List<InterviewKnowledgeDO> rows = prepare(chunks, request, id, category);
         String selection = rows.stream().map(InterviewKnowledgeDO::getChunkHash).collect(Collectors.joining());
@@ -88,10 +88,10 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
 
         KnowledgeDocumentsDO doc = KnowledgeDocumentsDO.builder()
                 .documentId(id).documentName(name).fileType("md").fileSize((long) bytes.length).fileHash(hash)
-                .category(category).jobDirection(request.jobDirection()).chunkStrategy("MARKDOWN")
+                .category(category).jobDirection(request.getJobDirection()).chunkStrategy("MARKDOWN")
                 .chunkConfig(config).chunkCount(rows.size()).embeddingModel(embeddingModel)
                 .status(KnowledgeDocumentStatusEnum.DRAFT).isActive(false).isDeleted(false).build();
-        KnowledgeDraftRespDTO conflict = resolveVersion(doc, request.confirmation());
+        KnowledgeDraftRespDTO conflict = resolveVersion(doc, request.getConfirmation());
         if (conflict != null) {
             return conflict;
         }
@@ -166,20 +166,20 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
      */
     private List<InterviewKnowledgeDO> prepare(List<Chunk> chunks, KnowledgeDraftReqDTO request,
                                                long id, String category) {
-        Set<Integer> changed = new HashSet<>(request.excluded());
-        changed.addAll(request.edits().keySet());
+        Set<Integer> changed = new HashSet<>(request.getExcluded());
+        changed.addAll(request.getEdits().keySet());
         if (changed.stream().anyMatch(i -> i == null || i < 0 || i >= chunks.size())) {
             throw new ClientException("切片序号无效，请重新预览");
         }
         List<InterviewKnowledgeDO> rows = new ArrayList<>();
         long editSize = 0;
         for (int i = 0; i < chunks.size(); i++) {
-            if (request.excluded().contains(i)) {
+            if (request.getExcluded().contains(i)) {
                 continue;
             }
             Chunk chunk = chunks.get(i);
-            String content = request.edits().getOrDefault(i, chunk.content());
-            if (request.edits().containsKey(i)) {
+            String content = request.getEdits().getOrDefault(i, chunk.getContent());
+            if (request.getEdits().containsKey(i)) {
                 byte[] edited = content.getBytes(StandardCharsets.UTF_8);
                 editSize += edited.length;
                 if (editSize > KnowledgeMarkdownReader.FILE_LIMIT) {
@@ -187,13 +187,13 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
                 }
                 reader.decode(edited, "切片");
             }
-            if (chunk.subCategory().length() > 255) {
+            if (chunk.getSubCategory().length() > 255) {
                 throw new ClientException("一级标题长度不能超过 255 字符");
             }
-            String input = chunk.subCategory() + "\0" + chunk.title() + "\0" + content;
+            String input = chunk.getSubCategory() + "\0" + chunk.getTitle() + "\0" + content;
             rows.add(InterviewKnowledgeDO.builder()
-                    .documentId(id).category(category).subCategory(chunk.subCategory())
-                    .chunkIndex(rows.size()).chunkTitle(chunk.title()).chunkContent(content)
+                    .documentId(id).category(category).subCategory(chunk.getSubCategory())
+                    .chunkIndex(rows.size()).chunkTitle(chunk.getTitle()).chunkContent(content)
                     .chunkHash(digest(input.getBytes(StandardCharsets.UTF_8)))
                     .characterCount(content.codePointCount(0, content.length()))
                     .embeddingStatus(EmbeddingStatusEnum.PENDING).build());

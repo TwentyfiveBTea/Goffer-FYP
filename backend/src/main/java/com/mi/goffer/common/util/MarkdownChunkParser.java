@@ -1,5 +1,8 @@
 package com.mi.goffer.common.util;
 
+import lombok.AllArgsConstructor;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -25,7 +28,30 @@ public class MarkdownChunkParser {
     /**
      * 问题序号为零表示无二级标题，改用段落切分。
      */
-    public record Chunk(int question, String subCategory, String title, String content) {
+    @Getter
+    @AllArgsConstructor
+    @EqualsAndHashCode
+    public static class Chunk {
+
+        /**
+         * 问题序号，段落切分时为零
+         */
+        private final int question;
+
+        /**
+         * 知识子分类
+         */
+        private final String subCategory;
+
+        /**
+         * 切片标题
+         */
+        private final String title;
+
+        /**
+         * 切片正文
+         */
+        private final String content;
     }
 
     /**
