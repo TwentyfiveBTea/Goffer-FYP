@@ -1,8 +1,16 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { useRouter } from 'vue-router'
 import { Document, UploadFilled, Search, Upload } from '@element-plus/icons-vue'
-import { getDocument, jobs, listDocuments, previewDocuments } from '@/apis/knowledge'
+import {
+  getDocument,
+  jobs,
+  listDocuments,
+  previewDocuments,
+  submitImport,
+  setDocumentActive,
+} from '@/apis/knowledge'
 import DocumentPreview from './DocumentPreview.vue'
 
 /**
@@ -10,6 +18,7 @@ import DocumentPreview from './DocumentPreview.vue'
  * @Date: 2026/12/20
  * @Description: 知识库文档列表、文件选择及版本查看
  */
+const router = useRouter()
 const documents = ref([])
 const queue = ref([])
 const input = ref()
@@ -76,6 +85,48 @@ async function openDocument(row) {
     ]
   } catch (ex) {
     ElMessage.error(ex.message)
+  } finally {
+    loading.value = false
+  }
+}
+
+function viewTasks(row) {
+  router.push({ path: '/admin/knowledge/tasks', query: { document: row.id } })
+}
+
+async function manage(row) {
+  if (loading.value) return
+  if (['PROCESSING', 'FAILED'].includes(row.status)) return viewTasks(row)
+  const importing = row.status === 'DRAFT'
+  const action = importing ? '确认导入' : row.active ? '停用' : '启用'
+  const description = importing
+    ? '将调用向量模型处理未复用的切片，可能产生费用。全部成功后自动替换同组生效版本，关闭页面不影响任务。'
+    : row.active
+      ? '停用后该文档将不再参与检索，历史版本仍会保留。'
+      : '将切换至此版本，同组原生效版本会停用。无需重新生成向量。'
+  try {
+    await ElMessageBox.confirm(description, action + ' · ' + row.name + ' v' + row.version, {
+      confirmButtonText: action,
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+  } catch {
+    return
+  }
+  loading.value = true
+  try {
+    if (importing) {
+      await submitImport(row.id)
+      ElMessage.success('已提交导入任务')
+      viewTasks(row)
+    } else {
+      await setDocumentActive(row.id, !row.active)
+      ElMessage.success('版本已' + action)
+      await refresh()
+    }
+  } catch (ex) {
+    ElMessage.error(ex.message)
+    await refresh()
   } finally {
     loading.value = false
   }
@@ -155,7 +206,11 @@ onMounted(refresh)
         <el-table-column prop="chunkCount" label="切片" width="72" />
         <el-table-column label="状态" width="92"
           ><template #default="{ row }"
-            ><el-tag round type="info">{{ states[row.status] }}</el-tag></template
+            ><el-tag
+              round
+              :type="row.active ? 'success' : row.status === 'FAILED' ? 'danger' : 'info'"
+              >{{ row.active ? '生效中' : states[row.status] }}</el-tag
+            ></template
           ></el-table-column
         >
         <el-table-column label="保存时间" width="166"
@@ -163,9 +218,18 @@ onMounted(refresh)
             new Date(row.createdAt).toLocaleString('zh-CN', { hour12: false })
           }}</template></el-table-column
         >
-        <el-table-column fixed="right" width="72" label="操作"
+        <el-table-column fixed="right" width="140" label="操作"
           ><template #default="{ row }"
-            ><el-button link type="primary" @click="openDocument(row)">查看</el-button></template
+            ><el-button link type="primary" @click="openDocument(row)">查看</el-button>
+            <el-button link type="primary" @click="manage(row)">{{
+              row.status === 'DRAFT'
+                ? '确认导入'
+                : row.status === 'READY'
+                  ? row.active
+                    ? '停用'
+                    : '启用'
+                  : '查看任务'
+            }}</el-button></template
           ></el-table-column
         >
       </el-table>

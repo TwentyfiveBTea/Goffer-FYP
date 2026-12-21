@@ -12,5 +12,5 @@ import java.util.Date;
  */
 public record KnowledgeDocumentRespDTO(String id, String name, int version, String category,
                                        JobDirectionEnum jobDirection, int chunkCount, long size,
-                                       KnowledgeDocumentStatusEnum status, Date createdAt) {
+                                       KnowledgeDocumentStatusEnum status, Date createdAt, boolean active) {
 }

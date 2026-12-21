@@ -225,7 +225,7 @@ public class KnowledgeDocumentServiceImpl implements KnowledgeDocumentService {
                 .orderByDesc(KnowledgeDocumentsDO::getCreateTime, KnowledgeDocumentsDO::getDocumentId))
                 .stream().map(doc -> new KnowledgeDocumentRespDTO(doc.getDocumentId().toString(),
                         doc.getDocumentName(), doc.getVersion(), doc.getCategory(), doc.getJobDirection(),
-                        doc.getChunkCount(), doc.getFileSize(), doc.getStatus(), doc.getCreateTime())).toList();
+                        doc.getChunkCount(), doc.getFileSize(), doc.getStatus(), doc.getCreateTime(), doc.getIsActive())).toList();
     }
 
     /**
