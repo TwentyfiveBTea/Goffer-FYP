@@ -5,6 +5,7 @@ import com.mi.goffer.dao.entity.InterviewKnowledgeDO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.util.List;
 
@@ -47,4 +48,46 @@ public interface InterviewKnowledgeMapper extends BaseMapper<InterviewKnowledgeD
             LIMIT #{limit}
             """)
     List<InterviewKnowledgeDO> searchByVector(@Param("vector") String vector, @Param("limit") int limit);
+
+    /**
+     * 仅复用同组已就绪版本中模型、切分配置和实际输入相同的向量。
+     */
+    @Update("""
+            WITH source AS (
+                SELECT DISTINCT ON (k.chunk_hash) k.chunk_hash, k.embedding
+                FROM interview_knowledge k
+                JOIN knowledge_documents d ON d.document_id = k.document_id
+                JOIN knowledge_documents target ON target.document_id = #{documentId}
+                WHERE d.document_group_id = target.document_group_id AND NOT d.is_deleted AND d.status = 2
+                  AND d.embedding_model = target.embedding_model AND d.chunk_strategy = target.chunk_strategy
+                  AND (d.chunk_config - 'selection') = (target.chunk_config - 'selection')
+                  AND k.embedding_status = 1 AND vector_dims(k.embedding) = d.embedding_dimension
+                  AND d.embedding_dimension = #{dimension}
+                ORDER BY k.chunk_hash, d.version DESC
+            )
+            UPDATE interview_knowledge dest
+            SET embedding = source.embedding, embedding_status = 1, error_message = NULL, update_time = now()
+            FROM source WHERE dest.document_id = #{documentId}
+              AND dest.embedding_status = 0 AND dest.chunk_hash = source.chunk_hash
+            """)
+    int reuse(@Param("documentId") long documentId, @Param("dimension") int dimension);
+
+    /**
+     * 写入单条已校验的向量。
+     */
+    @Update("""
+            UPDATE interview_knowledge SET embedding = CAST(#{vector} AS vector), embedding_status = 1,
+              error_message = NULL, update_time = now()
+            WHERE knowledge_id = #{id} AND embedding_status = 0
+            """)
+    int complete(@Param("id") long id, @Param("vector") String vector);
+
+    /**
+     * 发布前验证所有向量实际维度。
+     */
+    @Select("""
+            SELECT count(*) FROM interview_knowledge WHERE document_id = #{documentId}
+            AND embedding_status = 1 AND vector_dims(embedding) = #{dimension}
+            """)
+    int validCount(@Param("documentId") long documentId, @Param("dimension") int dimension);
 }
