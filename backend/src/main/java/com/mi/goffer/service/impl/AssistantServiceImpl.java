@@ -9,11 +9,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mi.goffer.common.convention.exception.ClientException;
 import com.mi.goffer.common.enums.MessageRoleEnum;
 import com.mi.goffer.common.prompt.ChatPrompt;
-import com.mi.goffer.dao.entity.InterviewKnowledgeDO;
 import com.mi.goffer.dao.entity.MessagesDO;
 import com.mi.goffer.dao.entity.ScoresDO;
 import com.mi.goffer.dao.entity.SessionsDO;
-import com.mi.goffer.dao.mapper.InterviewKnowledgeMapper;
 import com.mi.goffer.dao.mapper.MessagesMapper;
 import com.mi.goffer.dao.mapper.ScoresMapper;
 import com.mi.goffer.dao.mapper.SessionsMapper;
@@ -30,7 +28,6 @@ import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.StreamingChatModel;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
-import dev.langchain4j.model.embedding.EmbeddingModel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -66,10 +63,9 @@ public class AssistantServiceImpl implements AssistantService {
     private final MessagesMapper messagesMapper;
     private final SessionsMapper sessionsMapper;
     private final ScoresMapper scoresMapper;
-    private final InterviewKnowledgeMapper knowledgeMapper;
+    private final InterviewMessageBuilder interviewMessages;
     private final ChatModel chatModel;
     private final StreamingChatModel streamingChatModel;
-    private final EmbeddingModel embeddingModel;
     private final ConversationContextManager conversationContextManager;
     private final VoiceService voiceService;
 
@@ -231,28 +227,7 @@ public class AssistantServiceImpl implements AssistantService {
             uncompressedMessages = conversationContextManager.getUncompressedMessages(sessionId, sessionsDO);
         }
 
-        // 构建系统提示词
-        String systemPrompt = buildSystemPromptForInterview(sessionsDO);
-        // 知识检索（仅在用户有输入时执行）
-        String knowledgeRef = null;
-        if (StringUtils.isNotBlank(message)) {
-            knowledgeRef = searchKnowledgeRef(message, sessionsDO.getMode());
-        }
-        if (StringUtils.isNotBlank(knowledgeRef)) {
-            systemPrompt = systemPrompt.replace(TECH_REFERENCE, knowledgeRef);
-        } else {
-            systemPrompt = systemPrompt.replace(TECH_REFERENCE, NO_KNOWLEDGE_REFERENCE);
-        }
-
-        // 构建聊天消息列表
-        List<ChatMessage> messageList = new ArrayList<>();
-        messageList.add(SystemMessage.from(systemPrompt));
-        for (MessagesDO truncatedMessage : uncompressedMessages) {
-            messageList.add(toInterviewMessage(truncatedMessage));
-        }
-        if (StringUtils.isNotBlank(message)) {
-            messageList.add(UserMessage.from(message));
-        }
+        List<ChatMessage> messageList = interviewMessages.build(sessionsDO, uncompressedMessages, message, false);
         // 流式响应
         StringBuffer fullResponse = new StringBuffer();
         ScoreBlockFilter scoreFilter = new ScoreBlockFilter();
@@ -525,28 +500,7 @@ public class AssistantServiceImpl implements AssistantService {
             uncompressedMessages = conversationContextManager.getUncompressedMessages(sessionId, sessionsDO);
         }
 
-        // 构建系统提示词
-        String systemPrompt = buildSystemPromptForVoiceInterview(sessionsDO);
-        String knowledgeRef = null;
-        if (StringUtils.isNotBlank(message)) {
-            knowledgeRef = searchKnowledgeRef(message, sessionsDO.getMode());
-        }
-        if (StringUtils.isNotBlank(knowledgeRef)) {
-            systemPrompt = systemPrompt.replace(TECH_REFERENCE, knowledgeRef);
-        } else {
-            systemPrompt = systemPrompt.replace(TECH_REFERENCE, NO_KNOWLEDGE_REFERENCE);
-        }
-
-        // 构建聊天消息列表
-        List<ChatMessage> messageList = new ArrayList<>();
-        messageList.add(SystemMessage.from(systemPrompt));
-        for (MessagesDO truncatedMessage : uncompressedMessages) {
-            messageList.add(toInterviewMessage(truncatedMessage));
-        }
-        if (StringUtils.isNotBlank(message)) {
-            messageList.add(UserMessage.from(message));
-        }
-
+        List<ChatMessage> messageList = interviewMessages.build(sessionsDO, uncompressedMessages, message, true);
         // 流式响应
         StringBuffer fullResponse = new StringBuffer();
         ScoreBlockFilter scoreFilter = new ScoreBlockFilter();
@@ -1012,56 +966,6 @@ public class AssistantServiceImpl implements AssistantService {
     }
 
     /**
-     * 构建面试系统提示词
-     *
-     * @param sessionsDO 会话信息
-     * @return 系统提示词
-     */
-    private String buildSystemPromptForInterview(SessionsDO sessionsDO) {
-        Integer mode = sessionsDO.getMode();
-        String systemPrompt = ChatPrompt.getSystemPrompt(mode);
-
-        // 根据 mode 注入对应分类列表（1=后端，2=前端）
-        if (mode == 1) {
-            systemPrompt = systemPrompt.replace("{common_categories}",
-                    String.join("、", BACK_END_INTERVIEW_CATEGORIES));
-        } else if (mode == 2) {
-            systemPrompt = systemPrompt.replace("{common_categories}",
-                    String.join("、", FRONT_END_INTERVIEW_CATEGORIES));
-        }
-
-        if (StringUtils.isNotBlank(sessionsDO.getLastCompress())) {
-            systemPrompt += COMPRESS_HEADER + sessionsDO.getLastCompress();
-        }
-        return systemPrompt;
-    }
-
-    /**
-     * 构建语音面试系统提示词
-     *
-     * @param sessionsDO 会话信息
-     * @return 系统提示词
-     */
-    private String buildSystemPromptForVoiceInterview(SessionsDO sessionsDO) {
-        Integer mode = sessionsDO.getMode();
-        String systemPrompt = ChatPrompt.getVoiceSystemPrompt(mode);
-
-        // 根据 mode 注入对应分类列表（1=后端，2=前端）
-        if (mode == 1) {
-            systemPrompt = systemPrompt.replace("{common_categories}",
-                    String.join("、", BACK_END_INTERVIEW_CATEGORIES));
-        } else if (mode == 2) {
-            systemPrompt = systemPrompt.replace("{common_categories}",
-                    String.join("、", FRONT_END_INTERVIEW_CATEGORIES));
-        }
-
-        if (StringUtils.isNotBlank(sessionsDO.getLastCompress())) {
-            systemPrompt += COMPRESS_HEADER + sessionsDO.getLastCompress();
-        }
-        return systemPrompt;
-    }
-
-    /**
      * 解析并保存面试评分数据
      *
      * @param userId     用户id
@@ -1120,38 +1024,6 @@ public class AssistantServiceImpl implements AssistantService {
     }
 
     /**
-     * RAG 检索：从 pgvector 查询相关知识，注入 system prompt
-     *
-     * @param userAnswer 用户本轮回答
-     * @param mode       面试模式（1=后端，2=前端）
-     * @return 格式化后的【技术背景参考】字符串，查不到返回空字符串
-     */
-    private String searchKnowledgeRef(String userAnswer, Integer mode) {
-        try {
-            if (!knowledgeMapper.hasEmbeddings()) {
-                return "";
-            }
-            var embedding = embeddingModel.embed(userAnswer).content();
-            List<InterviewKnowledgeDO> knowledgeList = knowledgeMapper.searchByVector(
-                    embedding.vectorAsList().toString(), 3);
-            if (knowledgeList == null || knowledgeList.isEmpty()) {
-                return "";
-            }
-            // 拼接为【技术背景参考】格式
-            StringBuilder sb = new StringBuilder();
-            for (InterviewKnowledgeDO k : knowledgeList) {
-                sb.append("【").append(k.getCategory())
-                        .append(" - ").append(k.getChunkTitle()).append("】\n")
-                        .append(k.getChunkContent()).append("\n\n");
-            }
-            return sb.toString().trim();
-        } catch (Exception e) {
-            log.error("[RAG] 知识检索失败，已跳过", e);
-            return "";
-        }
-    }
-
-    /**
      * 将 MessagesDO 转换为 ChatMessage
      *
      * @param messagesDO 消息对象
@@ -1159,17 +1031,6 @@ public class AssistantServiceImpl implements AssistantService {
      */
     private ChatMessage toChatMessage(MessagesDO messagesDO) {
         return messagesDO.getRole().equals(MessageRoleEnum.USER.getCode()) ?
-                UserMessage.from(messagesDO.getContent()) : AiMessage.from(messagesDO.getContent());
-    }
-
-    /**
-     * 将面试模式下的 MessagesDO 转换为 ChatMessage
-     *
-     * @param messagesDO 消息对象
-     * @return ChatMessage 聊天消息对象
-     */
-    private ChatMessage toInterviewMessage(MessagesDO messagesDO) {
-        return messagesDO.getRole().equals(MessageRoleEnum.CANDIDATE.getCode()) ?
                 UserMessage.from(messagesDO.getContent()) : AiMessage.from(messagesDO.getContent());
     }
 }

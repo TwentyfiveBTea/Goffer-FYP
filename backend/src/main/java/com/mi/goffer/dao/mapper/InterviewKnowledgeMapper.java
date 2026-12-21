@@ -3,7 +3,9 @@ package com.mi.goffer.dao.mapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.mi.goffer.dao.entity.InterviewKnowledgeDO;
 import com.mi.goffer.dto.resp.KnowledgeChunkRespDTO;
+import com.mi.goffer.dto.resp.KnowledgeHitRespDTO;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -18,37 +20,51 @@ import java.util.List;
 @Mapper
 public interface InterviewKnowledgeMapper extends BaseMapper<InterviewKnowledgeDO> {
 
-    // 兼容旧导入记录；新版切片仅在所属文档正式启用后可见。
+    /**
+     * 明确归属岗位的生效文档才参与检索。预检与排序共享相同的筛选条件。
+     */
     String SEARCHABLE = """
-            FROM interview_knowledge k
-            LEFT JOIN knowledge_documents d ON d.document_id = k.document_id
-            WHERE k.embedding_status = 1
-              AND (k.document_id IS NULL OR (d.is_active AND NOT d.is_deleted AND d.status = 2))
+            FROM interview_knowledge k JOIN knowledge_documents d ON d.document_id = k.document_id
+            WHERE d.is_active AND NOT d.is_deleted AND d.status = 2 AND k.embedding_status = 1
+              AND d.job_direction IN (#{job}, 0) AND d.embedding_model = #{model}
+              AND d.embedding_dimension = vector_dims(k.embedding) AND vector_norm(k.embedding) > 0
+            <if test="category != null">AND k.category = #{category}</if>
             """;
 
     /**
-     * 判断知识库是否有可检索的向量。
-     *
-     * @return 存在向量时返回 true
+     * 无候选时跳过远程向量请求。
      */
-    @Select("SELECT EXISTS (SELECT 1 " + SEARCHABLE + ")")
-    boolean hasEmbeddings();
+    @Options(timeout = 2)
+    @Select("<script>SELECT EXISTS (SELECT 1 " + SEARCHABLE + ")</script>")
+    boolean hasEmbeddings(@Param("job") int job, @Param("category") String category, @Param("model") String model);
 
     /**
-     * 按余弦距离升序检索维度匹配的知识点。
-     *
-     * @param vector pgvector 向量文本
-     * @param limit 最大返回条数
-     * @return 按相似度排序的知识点
+     * 先按岗位、模型和向量维度筛选，再排序取前 K 条。只对入选切片读取正文。
      */
+    @Options(timeout = 2)
     @Select("""
-            SELECT k.knowledge_id, k.category, k.sub_category, k.chunk_title, k.chunk_content, k.create_time
+            <script>
+            WITH ranked AS MATERIALIZED (
+                SELECT k.knowledge_id,
+                       1 - (k.embedding &lt;=> CAST(#{vector} AS vector)) AS similarity
             """ + SEARCHABLE + """
-              AND vector_dims(k.embedding) = vector_dims(CAST(#{vector} AS vector))
-            ORDER BY k.embedding <=> CAST(#{vector} AS vector), k.knowledge_id
-            LIMIT #{limit}
+                  AND d.embedding_dimension = #{dimension}
+                ORDER BY similarity DESC, k.knowledge_id LIMIT #{limit}
+            )
+            SELECT k.knowledge_id::text AS id, d.document_id::text AS document_id, d.document_name AS name,
+                   d.version, CASE d.job_direction WHEN 1 THEN 'BACKEND' WHEN 2 THEN 'FRONTEND' ELSE 'COMMON' END AS job_direction,
+                   k.category, k.sub_category, k.chunk_title AS title, left(k.chunk_content, 1500) AS content,
+                   length(k.chunk_content) > 1500 AS truncated, r.similarity
+            FROM ranked r JOIN interview_knowledge k USING (knowledge_id)
+            JOIN knowledge_documents d ON d.document_id = k.document_id
+            WHERE r.similarity >= #{threshold}
+            ORDER BY r.similarity DESC, k.knowledge_id
+            </script>
             """)
-    List<InterviewKnowledgeDO> searchByVector(@Param("vector") String vector, @Param("limit") int limit);
+    List<KnowledgeHitRespDTO> searchByVector(@Param("job") int job, @Param("category") String category,
+                                              @Param("model") String model, @Param("vector") String vector,
+                                              @Param("dimension") int dimension, @Param("threshold") double threshold,
+                                              @Param("limit") int limit);
 
     /**
      * 仅复用同组已就绪版本中模型、切分配置和实际输入相同的向量。

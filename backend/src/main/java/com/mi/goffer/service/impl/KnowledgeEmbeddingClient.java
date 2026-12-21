@@ -46,15 +46,7 @@ public class KnowledgeEmbeddingClient {
      */
     public List<List<Double>> embed(String model, List<String> input, BooleanSupplier running)
             throws InterruptedException {
-        byte[] json;
-        try {
-            json = mapper.writeValueAsBytes(Map.of("model", model, "input", input, "encoding_format", "float"));
-        } catch (IOException ex) {
-            throw new ClientException("向量请求序列化失败");
-        }
-        HttpRequest request = HttpRequest.newBuilder(URI.create(baseUrl.replaceAll("/+$", "") + "/embeddings"))
-                .timeout(Duration.ofSeconds(45)).header("Authorization", "Bearer " + apiKey)
-                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofByteArray(json)).build();
+        HttpRequest request = request(model, input, Duration.ofSeconds(45));
         for (int attempt = 0; attempt <= 3; attempt++) {
             if (!running.getAsBoolean()) {
                 return List.of();
@@ -85,6 +77,30 @@ public class KnowledgeEmbeddingClient {
             }
         }
         throw new ClientException("向量请求失败");
+    }
+
+    /**
+     * 在线查询只请求一次，不等待导入任务的限流退避。
+     */
+    public List<Double> query(String model, String text) throws IOException, InterruptedException {
+        HttpRequest request = request(model, List.of(text), Duration.ofSeconds(3));
+        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 200) {
+            throw new IOException("向量查询失败，HTTP " + response.statusCode());
+        }
+        return decode(response.body(), 1).getFirst();
+    }
+
+    private HttpRequest request(String model, List<String> input, Duration timeout) {
+        byte[] json;
+        try {
+            json = mapper.writeValueAsBytes(Map.of("model", model, "input", input, "encoding_format", "float"));
+        } catch (IOException ex) {
+            throw new ClientException("向量请求序列化失败");
+        }
+        return HttpRequest.newBuilder(URI.create(baseUrl.replaceAll("/+$", "") + "/embeddings"))
+                .timeout(timeout).header("Authorization", "Bearer " + apiKey)
+                .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofByteArray(json)).build();
     }
 
     /**
