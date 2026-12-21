@@ -85,3 +85,7 @@ export function saveChunk(id, data) {
     ? adminRequest.put(chunksPath + '/' + id, data, { timeout })
     : adminRequest.post(chunksPath, data, { timeout })
 }
+
+export function searchKnowledge(data) {
+  return adminRequest.post('/knowledge/search', data)
+}
