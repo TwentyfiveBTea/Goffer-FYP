@@ -21,6 +21,16 @@ public class InterviewHistoryInfoRespDTO {
     private Long sessionId;
 
     /**
+     * 面试赛道。
+     */
+    private Integer mode;
+
+    /**
+     * 采集来源，未启用监测时为空。
+     */
+    private String monitorSource;
+
+    /**
      * 会话标题
      */
     private String title;

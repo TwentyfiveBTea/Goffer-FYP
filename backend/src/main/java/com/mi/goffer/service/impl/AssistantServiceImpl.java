@@ -20,6 +20,7 @@ import com.mi.goffer.dto.req.InterviewReqDTO;
 import com.mi.goffer.dto.resp.*;
 import com.mi.goffer.service.AssistantService;
 import com.mi.goffer.service.VoiceService;
+import com.mi.goffer.service.impl.hardware.InterviewMonitor;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.data.message.ChatMessage;
 import dev.langchain4j.data.message.SystemMessage;
@@ -31,12 +32,14 @@ import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import reactor.core.publisher.Flux;
 
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -68,6 +71,8 @@ public class AssistantServiceImpl implements AssistantService {
     private final StreamingChatModel streamingChatModel;
     private final ConversationContextManager conversationContextManager;
     private final VoiceService voiceService;
+    private final InterviewMonitor monitor;
+    private final TransactionTemplate transaction;
 
     // TTS 音频缓存：key = sessionId，value = 缓存的音频数据（无过期时间，前端请求后即删除）
     private final Map<Long, byte[]> ttsAudioCache = new java.util.concurrent.ConcurrentHashMap<>();
@@ -104,7 +109,8 @@ public class AssistantServiceImpl implements AssistantService {
             generateTitleAsync(sessionId, reqDTO.getMessage());
         } else {
             SessionsDO sessionsDO = sessionsMapper.selectById(sessionId);
-            if (sessionsDO == null) {
+            if (sessionsDO == null || !userId.equals(sessionsDO.getUserId())
+                    || sessionsDO.getIsDeleted() != 0 || sessionsDO.getMode() != 0) {
                 throw new ClientException(SESSION_NOT_FOUND);
             }
         }
@@ -179,30 +185,10 @@ public class AssistantServiceImpl implements AssistantService {
     @Override
     public Flux<InterviewRespDTO> interview(String userId, InterviewReqDTO reqDTO) {
         Long sessionId = reqDTO.getSessionId();
-        SessionsDO sessionsDO = null;
-        // 首次请求，sessionId 为空，自动创建会话
         if (sessionId == null) {
-            SessionsDO newSession = SessionsDO.builder()
-                    .userId(userId)
-                    .title(generateInterviewTitle(userId, reqDTO.getMode()))
-                    .mode(reqDTO.getMode())
-                    .isDeleted(0)
-                    .status(0) // 设置面试开始状态
-                    .build();
-            sessionsMapper.insert(newSession);
-            sessionId = newSession.getSessionId();
-        } else {
-            sessionsDO = sessionsMapper.selectById(sessionId);
-            if (sessionsDO == null) {
-                throw new ClientException(SESSION_NOT_FOUND);
-            }
-            if (sessionsDO.getMode() != 1 && sessionsDO.getMode() != 2) {
-                throw new ClientException(SESSION_MODE_NOT_INTERVIEW);
-            }
+            sessionId = createInterviewSession(userId, reqDTO.getMode());
         }
-
-        // 重新获取会话（首次请求时获取刚创建的）
-        sessionsDO = sessionsMapper.selectById(sessionId);
+        SessionsDO sessionsDO = requireInterview(userId, sessionId, reqDTO.getMode());
         final Long finalSessionId = sessionId;
         final Integer currentStatus = sessionsDO.getStatus();
         String message = reqDTO.getMessage();
@@ -282,15 +268,7 @@ public class AssistantServiceImpl implements AssistantService {
      */
     @Override
     public Flux<byte[]> voiceInterview(String userId, Long sessionId, Integer mode, MultipartFile audioFile) {
-        SessionsDO sessionsDO = sessionsMapper.selectById(sessionId);
-        if (sessionsDO == null) {
-            throw new ClientException(SESSION_NOT_FOUND);
-        }
-        if (sessionsDO.getMode() != 1 && sessionsDO.getMode() != 2) {
-            throw new ClientException(SESSION_MODE_NOT_INTERVIEW);
-        }
-//        }
-
+        requireInterview(userId, sessionId, mode);
         final Long finalSessionId = sessionId;
         // ASR: 音频 → 文本
         String transcribedText = voiceService.speechToText(audioFile);
@@ -371,14 +349,7 @@ public class AssistantServiceImpl implements AssistantService {
      */
     @Override
     public Flux<VoiceInterviewRespDTO> voiceInterviewWithStream(String userId, Long sessionId, Integer mode, MultipartFile audioFile) {
-        SessionsDO sessionsDO = sessionsMapper.selectById(sessionId);
-        if (sessionsDO == null) {
-            throw new ClientException(SESSION_NOT_FOUND);
-        }
-        if (sessionsDO.getMode() != 1 && sessionsDO.getMode() != 2) {
-            throw new ClientException(SESSION_MODE_NOT_INTERVIEW);
-        }
-
+        requireInterview(userId, sessionId, mode);
         final Long finalSessionId = sessionId;
         // ASR: 音频 → 文本
         String transcribedText = voiceService.speechToText(audioFile);
@@ -798,7 +769,7 @@ public class AssistantServiceImpl implements AssistantService {
      * @return List<InterviewHistoryInfoRespDTO> 面试历史信息列表
      */
     @Override
-    public List<InterviewHistoryInfoRespDTO> getInterviewHistoryInfo(String userId) {
+    public List<InterviewHistoryInfoRespDTO> getInterviewHistoryInfo(String userId, Integer mode) {
         List<SessionsDO> sessions = sessionsMapper.selectList(Wrappers.lambdaQuery(SessionsDO.class)
                 .eq(SessionsDO::getUserId, userId)
                 .eq(SessionsDO::getMode, 1)
@@ -828,6 +799,8 @@ public class AssistantServiceImpl implements AssistantService {
                     return InterviewHistoryInfoRespDTO.builder()
                             .sessionId(session.getSessionId())
                             .title(session.getTitle())
+                            .mode(session.getMode())
+                            .monitorSource(session.getMonitorSource() == null ? null : session.getMonitorSource().getCode())
                             .createTime(session.getCreateTime())
                             .categoryScoreRespDTOList(categoryScores)
                             .build();
@@ -842,7 +815,11 @@ public class AssistantServiceImpl implements AssistantService {
      * @return List<ChatMessageRespDTO> 消息列表
      */
     @Override
-    public List<ChatMessageRespDTO> getMessageBySessionId(String sessionId) {
+    public List<ChatMessageRespDTO> getMessageBySessionId(String userId, Long sessionId) {
+        SessionsDO session = sessionsMapper.selectById(sessionId);
+        if (session == null || !userId.equals(session.getUserId()) || session.getIsDeleted() != 0 || session.getMode() != 0) {
+            throw new ClientException(SESSION_NOT_FOUND);
+        }
         return messagesMapper.selectList(Wrappers.lambdaQuery(MessagesDO.class)
                         .eq(MessagesDO::getSessionId, sessionId)
                         .orderByAsc(MessagesDO::getMessageId))
@@ -860,7 +837,8 @@ public class AssistantServiceImpl implements AssistantService {
      * @return List<InterviewMessageRespDTO> 面试消息列表
      */
     @Override
-    public List<InterviewMessageRespDTO> getInterviewMessageBySessionId(String sessionId) {
+    public List<InterviewMessageRespDTO> getInterviewMessageBySessionId(String userId, Long sessionId) {
+        requireInterview(userId, sessionId, null);
         return messagesMapper.selectList(Wrappers.lambdaQuery(MessagesDO.class)
                         .eq(MessagesDO::getSessionId, sessionId)
                         .orderByAsc(MessagesDO::getMessageId))
@@ -870,6 +848,18 @@ public class AssistantServiceImpl implements AssistantService {
                         .createTime(messagesDO.getCreateTime())
                         .build())
                 .toList();
+    }
+
+    private SessionsDO requireInterview(String userId, Long id, Integer mode) {
+        SessionsDO session = sessionsMapper.selectById(id);
+        if (session == null || !userId.equals(session.getUserId()) || session.getIsDeleted() != 0) {
+            throw new ClientException(SESSION_NOT_FOUND);
+        }
+        if ((session.getMode() != 1 && session.getMode() != 2)
+                || (mode != null && !mode.equals(session.getMode()))) {
+            throw new ClientException(SESSION_MODE_NOT_INTERVIEW);
+        }
+        return session;
     }
 
     /**
@@ -891,6 +881,7 @@ public class AssistantServiceImpl implements AssistantService {
                 .mode(mode)
                 .isDeleted(0)
                 .status(0)
+                .interviewStartTime(OffsetDateTime.now())
                 .build();
         sessionsMapper.insert(newSession);
         log.info("预创建面试会话成功, userId: {}, mode: {}, sessionId: {}", userId, mode, newSession.getSessionId());
@@ -1001,6 +992,9 @@ public class AssistantServiceImpl implements AssistantService {
                     }
             );
 
+            if (scoreMap == null || !jsonNode.path("totalScore").isNumber()) {
+                return;
+            }
             ScoresDO scoresDO = ScoresDO.builder()
                     .userId(userId)
                     .sessionId(sessionId)
@@ -1011,15 +1005,23 @@ public class AssistantServiceImpl implements AssistantService {
                     .disadvantages(jsonNode.get("disadvantages").asText())
                     .suggestion(jsonNode.get("suggestion").asText())
                     .build();
-            // 持久化评分数据
-            scoresMapper.insert(scoresDO);
-            // 更新会话状态为"面试复盘完成"
-            sessionsMapper.updateById(SessionsDO.builder()
-                    .sessionId(sessionId)
-                    .status(1)
-                    .build());
+            // 先条件结束面试，再读取最终绑定的来源。并发结束只允许一份评分落库。
+            transaction.executeWithoutResult(status -> {
+                int updated = sessionsMapper.update(Wrappers.lambdaUpdate(SessionsDO.class)
+                        .eq(SessionsDO::getSessionId, sessionId).eq(SessionsDO::getUserId, userId)
+                        .in(SessionsDO::getMode, 1, 2).eq(SessionsDO::getIsDeleted, 0)
+                        .eq(SessionsDO::getStatus, 0).isNull(SessionsDO::getInterviewEndTime)
+                        .set(SessionsDO::getStatus, 1).set(SessionsDO::getInterviewEndTime, OffsetDateTime.now()));
+                if (updated == 1) {
+                    scoresDO.setMonitorSource(sessionsMapper.selectById(sessionId).getMonitorSource());
+                    scoresMapper.insert(scoresDO);
+                }
+            });
+            if (scoresDO.getMonitorSource() != null) {
+                monitor.finish(userId, sessionId);
+            }
         } catch (Exception e) {
-            log.error("解析面试评分 JSON 失败, jsonStr: {}", jsonStr, e);
+            log.error("保存面试评分失败，异常类型 {}", e.getClass().getSimpleName());
         }
     }
 

@@ -88,7 +88,7 @@ public interface AssistantService {
      * @param userId 用户id
      * @return List<InterviewHistoryInfoRespDTO> 面试历史信息列表
      */
-    List<InterviewHistoryInfoRespDTO> getInterviewHistoryInfo(String userId);
+    List<InterviewHistoryInfoRespDTO> getInterviewHistoryInfo(String userId, Integer mode);
 
     /**
      * 根据会话id获取消息列表
@@ -96,7 +96,7 @@ public interface AssistantService {
      * @param sessionId 会话id
      * @return List<ChatMessageRespDTO> 会话消息列表
      */
-    List<ChatMessageRespDTO> getMessageBySessionId(String sessionId);
+    List<ChatMessageRespDTO> getMessageBySessionId(String userId, Long sessionId);
 
     /**
      * 根据会话id获取面试消息列表
@@ -104,7 +104,7 @@ public interface AssistantService {
      * @param sessionId 会话id
      * @return List<InterviewMessageRespDTO> 面试消息列表
      */
-    List<InterviewMessageRespDTO> getInterviewMessageBySessionId(String sessionId);
+    List<InterviewMessageRespDTO> getInterviewMessageBySessionId(String userId, Long sessionId);
 
     /**
      * 预创建面试会话

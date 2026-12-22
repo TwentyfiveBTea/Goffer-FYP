@@ -57,8 +57,8 @@ public class ChatController {
      * @return List<InterviewHistoryInfoRespDTO> 面试历史信息列表
      */
     @GetMapping("/get-interview-history")
-    public Result<List<InterviewHistoryInfoRespDTO>> getInterviewHistory() {
-        return Results.success(assistantService.getInterviewHistoryInfo(UserContext.getCurrentUserId()));
+    public Result<List<InterviewHistoryInfoRespDTO>> getInterviewHistory(@RequestParam(required = false) Integer mode) {
+        return Results.success(assistantService.getInterviewHistoryInfo(UserContext.getCurrentUserId(), mode));
     }
 
     /**
@@ -68,8 +68,8 @@ public class ChatController {
      * @return List<ChatMessageRespDTO> 聊天消息列表
      */
     @GetMapping("/get-chat-message")
-    public Result<List<ChatMessageRespDTO>> getChatMessage(@RequestParam String sessionId) {
-        return Results.success(assistantService.getMessageBySessionId(sessionId));
+    public Result<List<ChatMessageRespDTO>> getChatMessage(@RequestParam Long sessionId) {
+        return Results.success(assistantService.getMessageBySessionId(UserContext.getCurrentUserId(), sessionId));
     }
 
     /**
@@ -79,8 +79,8 @@ public class ChatController {
      * @return List<InterviewMessageRespDTO> 面试消息列表
      */
     @GetMapping("/get-interview-message")
-    public Result<List<InterviewMessageRespDTO>> getInterviewMessage(@RequestParam String sessionId) {
-        return Results.success(assistantService.getInterviewMessageBySessionId(sessionId));
+    public Result<List<InterviewMessageRespDTO>> getInterviewMessage(@RequestParam Long sessionId) {
+        return Results.success(assistantService.getInterviewMessageBySessionId(UserContext.getCurrentUserId(), sessionId));
     }
 
     /**
