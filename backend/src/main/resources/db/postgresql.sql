@@ -31,6 +31,10 @@ CREATE TABLE devices (
 COMMENT ON COLUMN devices.status IS '管理状态，0 禁用，1 启用';
 COMMENT ON COLUMN devices.device_type IS '设备类型，回放设备使用 REPLAY';
 
+INSERT INTO devices (device_id, device_name, device_type)
+VALUES ('replay-001', 'MAX30102 本机回放', 'REPLAY')
+ON CONFLICT (device_id) DO NOTHING;
+
 CREATE TABLE sessions (
     session_id bigint PRIMARY KEY,
     user_id varchar(255) COLLATE goffer_ci NOT NULL,
