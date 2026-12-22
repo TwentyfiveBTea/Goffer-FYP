@@ -31,6 +31,10 @@ const router = createRouter({
           component: HomeAIMock,
         },
         {
+          path: '/hardware-monitor',
+          component: () => import('@/views/HardwareMonitor/index.vue'),
+        },
+        {
           path: '/interview-review',
           component: InterviewReview,
         },

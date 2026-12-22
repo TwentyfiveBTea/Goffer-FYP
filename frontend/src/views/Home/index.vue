@@ -31,7 +31,7 @@ function handleSelectSession(s) {
 
 // 历史抽屉「最近记录」：非面试表现回顾页拉取 getAllChatTitles（/goffer/get-title）
 async function fetchChatTitles() {
-  if (route.path === '/interview-review') return
+  if (['/interview-review', '/hardware-monitor'].includes(route.path)) return
   try {
     const chatTitles = await getAllChatTitles()
     const raw = chatTitles?.data?.data
@@ -138,11 +138,12 @@ watch(
         :class="{ current: route.name === 'homeAiMockChat' || route.name === 'historyDialog' }"
         >自由对话</RouterLink
       >
+      <RouterLink to="/hardware-monitor" active-class="current">硬件监测</RouterLink>
       <RouterLink to="/interview-review" active-class="current">面试回顾</RouterLink>
     </nav>
     <div class="tools">
       <button
-        v-if="route.path !== '/interview-review'"
+        v-if="!['/interview-review', '/hardware-monitor'].includes(route.path)"
         class="history-toggle"
         @click="historyOpen = true"
       >
@@ -332,9 +333,9 @@ p {
   margin-top: 36px;
   font-size: 14px;
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   nav a {
-    padding: 9px 15px;
+    padding: 9px 10px;
   }
 }
 @media (max-width: 660px) {
@@ -346,7 +347,7 @@ p {
     top: 69px;
   }
   nav a {
-    padding: 8px 16px;
+    padding: 8px clamp(8px, 3vw, 16px);
     font-size: 13px;
   }
   .tools {
