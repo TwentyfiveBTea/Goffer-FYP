@@ -516,6 +516,13 @@ onUnmounted(() => {
         >
           <el-table-column prop="sessionId" label="面试ID" width="150"></el-table-column>
           <el-table-column prop="title" label="面试标题" width="150"></el-table-column>
+          <el-table-column label="监测来源" width="115">
+            <template #default="{ row }">
+              <el-tag v-if="row.monitorSource === 'REPLAY'" type="warning">模拟回放</el-tag>
+              <el-tag v-else-if="row.monitorSource === 'REAL'" type="success">实体设备</el-tag>
+              <span v-else>未监测</span>
+            </template>
+          </el-table-column>
           <el-table-column label="面试日期" width="200">
             <template #default="{ row }">{{ formatTime(row.createTime) }}</template>
           </el-table-column>
