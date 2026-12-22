@@ -16,7 +16,7 @@ import com.mi.goffer.dto.req.UserAuthenticateReqDTO;
 import com.mi.goffer.dto.req.UserUpdateEmailReqDTO;
 import com.mi.goffer.dto.resp.UserAuthenticateRespDTO;
 import com.mi.goffer.service.UserService;
-import com.mi.goffer.service.impl.hardware.DeviceLeaseStore;
+import com.mi.goffer.service.impl.hardware.InterviewMonitor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -45,7 +45,7 @@ public class UserServiceImpl extends ServiceImpl<UsersMapper, UsersDO> implement
     private final MailUtil mailUtil;
     private final JwtUtil jwtUtil;
     private final S3Util s3Util;
-    private final DeviceLeaseStore leases;
+    private final InterviewMonitor monitor;
 
     /**
      * 发送邮箱验证码
@@ -188,7 +188,7 @@ public class UserServiceImpl extends ServiceImpl<UsersMapper, UsersDO> implement
     public void logout() {
         String userId = UserContext.getCurrentUserId();
         jwtUtil.logout(userId);
-        leases.releaseOnLogout(userId);
+        monitor.releaseOnLogout(userId);
     }
 
 

@@ -46,4 +46,9 @@ public class HardwareDeviceRespDTO {
      * 仅本人可见的当前采集编号
      */
     private final String collectionId;
+
+    /**
+     * 仅本人可见的占用面试，使用字符串避免长整型精度丢失。
+     */
+    private final String sessionId;
 }

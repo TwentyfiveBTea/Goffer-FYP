@@ -23,7 +23,7 @@ import java.util.List;
 /**
  * @Author: TwentyfiveBTea
  * @Date: 2026/12/22
- * @Description: 独立监测设备列表、连接控制及实时数据接口
+ * @Description: 独立监测与面试监测设备列表、连接控制及实时数据接口
  */
 @RestController
 @RequestMapping("/goffer/hardware")
@@ -33,8 +33,8 @@ public class HardwareController {
     private final HardwareService hardware;
 
     @GetMapping("/devices")
-    public Result<List<HardwareDeviceRespDTO>> list() {
-        return Results.success(hardware.list(UserContext.getCurrentUserId()));
+    public Result<List<HardwareDeviceRespDTO>> list(@RequestParam(required = false) Long sessionId) {
+        return Results.success(hardware.list(UserContext.getCurrentUserId(), sessionId));
     }
 
     @PostMapping("/devices/{id}/{action:connect|takeover|renew|release}")
@@ -46,10 +46,11 @@ public class HardwareController {
 
     @GetMapping(value = "/stream/{collectionId}", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public ResponseEntity<Flux<HardwareFrameRespDTO>> stream(
-            @PathVariable String collectionId, @RequestHeader("Authorization") String authorization) {
+            @PathVariable String collectionId, @RequestParam(required = false) Long sessionId,
+            @RequestHeader("Authorization") String authorization) {
         try {
             Flux<HardwareFrameRespDTO> frames = hardware.stream(UserContext.getCurrentUserId(),
-                    authorization.substring(7), collectionId);
+                    authorization.substring(7), collectionId, sessionId);
             return ResponseEntity.ok().body(frames);
         } catch (ClientException ex) {
             // SSE 请求仅接受事件流，拒绝时不写入普通 JSON 响应。
