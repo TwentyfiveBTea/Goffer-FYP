@@ -10,7 +10,10 @@ import MonitorChart from './MonitorChart.vue'
  * @Date: 2026/12/22
  * @Description: 用户端独立设备监测、当前采集控制及本次结果导出
  */
-const device = ref(null)
+const devices = ref([])
+const selected = ref('')
+const device = computed(() => devices.value.find((item) => item.deviceId === selected.value))
+const sources = { REAL: '实体设备', REPLAY: '模拟回放' }
 const current = ref('')
 const frame = shallowRef(null)
 const busy = ref(false)
@@ -60,13 +63,19 @@ let revision = 0
 async function refresh() {
   const id = ++revision
   try {
-    const devices = await listDevices()
+    const list = await listDevices()
     if (id !== revision || disposed) return
-    device.value = devices[0] || null
+    devices.value = list
+    if (!device.value && !busy.value) {
+      if (current.value) stop()
+      selected.value =
+        (list.find((item) => item.collectionId) || list.find((item) => item.online) || list[0])
+          ?.deviceId || ''
+    }
     if (current.value && device.value?.collectionId !== current.value) stop()
   } catch {
     if (id === revision) {
-      device.value = null
+      if (!current.value) devices.value = []
       error.value = '设备列表加载失败，请刷新重试。'
       clearInterval(poll)
     }
@@ -91,7 +100,12 @@ async function renew(id) {
   }
 }
 function receive(data) {
-  if (data.collectionId !== current.value) return
+  if (
+    data.collectionId !== current.value ||
+    data.deviceId !== selected.value ||
+    data.source !== device.value?.source
+  )
+    return
   frame.value = data
   lastFrame = Date.now()
   const { timestamp, deviceId, source, heartRate, oxygenEstimate, signalQuality, elapsedSeconds } =
@@ -142,6 +156,7 @@ async function listen(id) {
 }
 async function toggle() {
   if (busy.value || !device.value) return
+  revision++
   const target = device.value
   const old = current.value
   busy.value = true
@@ -151,9 +166,10 @@ async function toggle() {
       await control(target.deviceId, 'release', controlId, old)
       stop()
     } else {
-      if (target.collectionId || rows.length) {
+      if (target.source === 'REAL' || target.collectionId || rows.length) {
         await ElMessageBox.confirm(
-          (target.collectionId ? '接管会停止旧页面的监测。' : '') +
+          (target.source === 'REAL' ? '将采集指尖红光和红外信号，用于本页估算心率和血氧。' : '') +
+            (target.collectionId ? '接管会停止旧页面的监测。' : '') +
             (rows.length ? '新监测将清空上一次的导出记录。' : '') +
             '是否继续？',
           '开始新的独立监测',
@@ -192,7 +208,7 @@ function download() {
   const blob = new Blob(['\uFEFF', data.join('\r\n')], { type: 'text/csv;charset=utf-8' })
   const link = document.createElement('a')
   link.href = URL.createObjectURL(blob)
-  link.download = 'Goffer-模拟回放-' + Date.now() + '.csv'
+  link.download = 'Goffer-' + sources[rows[0][2]] + '-' + Date.now() + '.csv'
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
@@ -229,14 +245,43 @@ onUnmounted(() => {
         <el-icon :size="26"><Connection /></el-icon>
       </div>
       <div class="info">
-        <h2>{{ device?.name || '暂无可用设备' }} <span v-if="device">模拟回放</span></h2>
+        <h2>
+          {{ device?.name || '暂无可用设备' }}
+          <span v-if="device">{{ sources[device.source] }}</span>
+        </h2>
         <p v-if="device">
           <i :class="{ online: device.online }"></i>{{ deviceState }} · {{ device.deviceId }}
         </p>
-        <p v-else>请检查本地回放服务及设备登记。</p>
+        <p v-else>请检查本地采集服务及设备登记。</p>
       </div>
+      <el-select
+        v-if="devices.length > 1"
+        v-model="selected"
+        :disabled="!!current || busy"
+        style="width: 230px; max-width: 100%"
+        aria-label="选择监测设备"
+        @change="error = ''"
+      >
+        <el-option
+          v-for="item in devices"
+          :key="item.deviceId"
+          :value="item.deviceId"
+          :label="
+            sources[item.source] +
+            ' · ' +
+            item.deviceId +
+            (!item.online ? '（离线）' : item.occupied ? '（占用中）' : '')
+          "
+        />
+      </el-select>
       <div class="controls">
-        <el-button circle :icon="Refresh" aria-label="刷新设备" @click="startPolling" />
+        <el-button
+          circle
+          :icon="Refresh"
+          :disabled="busy"
+          aria-label="刷新设备"
+          @click="startPolling"
+        />
         <el-button
           round
           :type="current ? 'default' : 'primary'"
@@ -271,11 +316,14 @@ onUnmounted(() => {
     <section>
       <div class="heading">
         <h2>监测趋势</h2>
-        <p>最近 60 秒</p>
+        <p>
+          <template v-if="trend.length">{{ sources[rows[0][2]] }} · {{ rows[0][1] }} · </template
+          >最近 60 秒
+        </p>
       </div>
       <MonitorChart v-if="trend.length" :rows="trend" />
       <div v-else class="empty">连接设备后开始监测，连续采样约 8 秒后计算读数。</div>
-      <p>模拟回放每轮重新积累信号，缺失读数留空。血氧未经实物校准，仅供演示。</p>
+      <p>每次连接重新积累信号，缺失读数留空。血氧未经实物校准，仅供演示。</p>
     </section>
     <section>
       <button class="details" :aria-expanded="expanded" @click="expanded = !expanded">
@@ -283,8 +331,9 @@ onUnmounted(() => {
       </button>
       <template v-if="expanded">
         <p>
-          {{ device?.deviceId || '—' }} · 模拟回放 · 固件 {{ device?.firmware || '—' }} · 采样率
-          {{ frame?.sampleRate ?? '—' }} Hz · 收包 {{ frame?.received ?? '—' }} · 丢包
+          {{ device?.deviceId || '—' }} · {{ sources[device?.source] || '—' }} · 固件
+          {{ device?.firmware || '—' }} · 采样率 {{ frame?.sampleRate ?? '—' }} Hz · 收包
+          {{ frame?.received ?? '—' }} · 丢包
           {{ frame?.lost ?? '—' }}
         </p>
         <MonitorChart v-if="wave.length" :rows="wave" raw />
