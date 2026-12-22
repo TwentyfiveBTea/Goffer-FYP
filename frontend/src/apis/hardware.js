@@ -9,21 +9,24 @@ import { useUserStore } from '@/stores'
  */
 const path = '/goffer/hardware'
 
-export async function listDevices() {
-  const response = await request.get(path + '/devices')
+export async function listDevices(sessionId) {
+  const response = await request.get(path + '/devices', {
+    params: { sessionId: sessionId || undefined },
+  })
   return response.data.data
 }
 
-export async function control(device, action, controlId, collectionId) {
+export async function control(device, action, controlId, collectionId, sessionId) {
   const response = await request.post(
     path + '/devices/' + encodeURIComponent(device) + '/' + action,
-    { controlId, collectionId },
+    { controlId, collectionId, sessionId },
   )
   return response.data.data
 }
 
-export function subscribe(collection, signal, onmessage) {
-  return fetchEventSource(baseURL + path + '/stream/' + collection, {
+export function subscribe(collection, signal, onmessage, sessionId) {
+  const query = sessionId ? '?sessionId=' + encodeURIComponent(sessionId) : ''
+  return fetchEventSource(baseURL + path + '/stream/' + collection + query, {
     signal,
     openWhenHidden: true,
     headers: { Authorization: 'Bearer ' + useUserStore().token },

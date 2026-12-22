@@ -1,4 +1,6 @@
 <script setup>
+import InterviewMonitor from './InterviewMonitor.vue'
+import { useInterviewSession } from '@/composables/useInterviewSession'
 import MarkdownMessage from '@/components/MarkdownMessage.vue'
 import TrackPicker from '@/components/TrackPicker.vue'
 import VoiceControls from '@/components/VoiceControls.vue'
@@ -13,13 +15,14 @@ import { useChatStore } from '@/stores/modules/chat'
 import { ElMessage } from 'element-plus'
 import { nextTick, onMounted, ref, watch } from 'vue'
 //  面试对话流式 POST /goffer/interview（普通对话仍用 MockInterview 页的 streamGofferChat）
-import { InteractionMode, InterviewMode, createVoiceInterviewSession } from '@/apis/chat'
+import { InteractionMode, InterviewMode } from '@/apis/chat'
 import { formatAiMessageText } from '@/utils/formatAiDisplay'
 import { splitLastAiBubbleAfterMockInterviewStream } from '@/utils/interviewReviewDisplay'
 import { runAppendInterviewScoreDetailIfNeeded } from '@/utils/interviewScoreDetail'
 import { streamGofferInterview } from '@/utils/sseService'
 
 const chatStore = useChatStore()
+const { session, ensureSession, monitor, remember, forget } = useInterviewSession(InterviewMode.FRONTEND)
 const sendIcon = ref(null)
 const currentSrc = ref(originalSrc)
 const voiceSrc = ref(normalVoiceSrc)
@@ -149,7 +152,7 @@ async function gotoVoiceRecognition() {
   voiceSrc.value = activeVoiceSrc
   resetVoiceSegmentFlags()
   try {
-    const sessionId = await createVoiceInterviewSession(InterviewMode.FRONTEND)
+    const sessionId = await ensureSession()
     await startVoice({ sessionId, mode: InterviewMode.FRONTEND })
   } catch (e) {
     console.error('[LLMMock] 语音面试预创建或开始录音失败', e)
@@ -160,6 +163,7 @@ async function gotoVoiceRecognition() {
 }
 
 function onExitVoiceInterview() {
+  monitor.value?.disconnect()
   stopVoice()
   resetVoiceSegmentFlags()
   showListeningOverlay.value = false
@@ -186,6 +190,12 @@ const sendMessage = async () => {
   currentTab.value = 'llm'
   const text = inputValueRef.value?.trim()
   if (!text) return
+  try {
+    await ensureSession()
+  } catch {
+    ElMessage.error('面试会话暂不可用，请重试')
+    return
+  }
   resetVoiceSegmentFlags()
   chatStore.addMessage(inputValueRef, currentTab)
   await scrollToBottom()
@@ -194,7 +204,7 @@ const sendMessage = async () => {
   let syncedSid = false
   try {
     await streamGofferInterview({
-      sessionId: chatStore.interviewSessionId,
+      sessionId: session.value,
       message: text,
       mode: InterviewMode.FRONTEND,
       interactionMode: InteractionMode.TEXT,
@@ -283,6 +293,13 @@ watch(
       <div class="conversation-head">
         <h1>大模型应用开发模拟面试</h1>
       </div>
+      <InterviewMonitor
+        ref="monitor"
+        :session="session"
+        :ensure-session="ensureSession"
+        @connected="remember"
+        @ended="forget"
+      />
       <el-table
         :show-header="false"
         height="100%"

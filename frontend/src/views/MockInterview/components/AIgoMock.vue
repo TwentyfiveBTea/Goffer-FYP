@@ -1,4 +1,6 @@
 <script setup>
+import InterviewMonitor from './InterviewMonitor.vue'
+import { useInterviewSession } from '@/composables/useInterviewSession'
 import MarkdownMessage from '@/components/MarkdownMessage.vue'
 import TrackPicker from '@/components/TrackPicker.vue'
 import VoiceControls from '@/components/VoiceControls.vue'
@@ -13,12 +15,13 @@ import { ElMessage } from 'element-plus'
 import { useChatStore } from '@/stores/modules/chat'
 import router from '@/router'
 import { streamGofferInterview } from '@/utils/sseService'
-import { InterviewMode, InteractionMode, createVoiceInterviewSession } from '@/apis/chat'
+import { InterviewMode, InteractionMode } from '@/apis/chat'
 import { runAppendInterviewScoreDetailIfNeeded } from '@/utils/interviewScoreDetail'
 import { formatAiMessageText } from '@/utils/formatAiDisplay'
 import { splitLastAiBubbleAfterMockInterviewStream } from '@/utils/interviewReviewDisplay'
 
 const chatStore = useChatStore()
+const { session, ensureSession, monitor, remember, forget } = useInterviewSession(InterviewMode.BACKEND)
 const sendIcon = ref(null)
 const currentSrc = ref(originalSrc)
 const voiceSrc = ref(normalVoiceSrc)
@@ -141,7 +144,7 @@ async function gotoVoiceRecognition() {
   voiceSrc.value = activeVoiceSrc
   resetVoiceSegmentFlags()
   try {
-    const sessionId = await createVoiceInterviewSession(InterviewMode.BACKEND)
+    const sessionId = await ensureSession()
     await startVoice({ sessionId, mode: InterviewMode.BACKEND })
   } catch (e) {
     console.error('[LLMMock] 语音面试预创建或开始录音失败', e)
@@ -152,6 +155,7 @@ async function gotoVoiceRecognition() {
 }
 
 function onExitVoiceInterview() {
+  monitor.value?.disconnect()
   stopVoice()
   resetVoiceSegmentFlags()
   showListeningOverlay.value = false
@@ -184,6 +188,12 @@ const sendMessage = async () => {
   currentTab.value = 'aigo'
   const text = inputValueRef.value?.trim()
   if (!text) return
+  try {
+    await ensureSession()
+  } catch {
+    ElMessage.error('面试会话暂不可用，请重试')
+    return
+  }
   resetVoiceSegmentFlags()
   chatStore.addMessage(inputValueRef, currentTab)
   await scrollToBottom()
@@ -192,7 +202,7 @@ const sendMessage = async () => {
   let syncedSid = false
   try {
     await streamGofferInterview({
-      sessionId: chatStore.interviewSessionId,
+      sessionId: session.value,
       message: text,
       mode: InterviewMode.BACKEND,
       interactionMode: InteractionMode.TEXT,
@@ -282,6 +292,13 @@ watch(
       <div class="conversation-head">
         <h1>算法与数据结构模拟面试</h1>
       </div>
+      <InterviewMonitor
+        ref="monitor"
+        :session="session"
+        :ensure-session="ensureSession"
+        @connected="remember"
+        @ended="forget"
+      />
       <el-table
         :show-header="false"
         height="100%"
