@@ -1,4 +1,5 @@
 <script setup>
+import { onBeforeRouteLeave } from 'vue-router'
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { Download, Refresh, Connection, ArrowDown } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
@@ -42,11 +43,15 @@ const wave = computed(
   () => frame.value?.samples.map(([r, ir], i) => [i / frame.value.sampleRate, r, ir]) || [],
 )
 const available = computed(
-  () => device.value?.online && (!device.value.occupied || device.value.collectionId),
+  () =>
+    device.value?.online &&
+    !device.value.sessionId &&
+    (!device.value.occupied || device.value.collectionId),
 )
 const deviceState = computed(() => {
   if (!device.value?.online) return '离线'
   if (current.value) return '已连接'
+  if (device.value.sessionId) return '面试监测中'
   if (device.value.collectionId) return '其他页面连接中'
   return device.value.occupied ? '占用中' : '在线'
 })
@@ -220,13 +225,18 @@ function startPolling() {
     if (!busy.value) refresh()
   }, 5000)
 }
+let transfer = false
+onBeforeRouteLeave((to) => {
+  transfer = ['/mock-interview', '/llm-mock', '/aigo-mock'].includes(to.path)
+})
 onMounted(startPolling)
 onUnmounted(() => {
   disposed = true
   clearInterval(poll)
   const id = current.value
   stop()
-  if (id && device.value) control(device.value.deviceId, 'release', controlId, id).catch(() => {})
+  if (!transfer && id && device.value)
+    control(device.value.deviceId, 'release', controlId, id).catch(() => {})
   rows.length = 0
 })
 </script>
@@ -240,6 +250,10 @@ onUnmounted(() => {
       >
     </div>
     <p>独立监测仅在当前页面保留结果，不写入面试记录。离开页面前请导出需要的数据。</p>
+    <p v-if="current">
+      <RouterLink to="/mock-interview">带入模拟面试 →</RouterLink>
+      请在 60 秒内选择赛道并接管设备，独立监测结果不会写入面试。
+    </p>
     <section class="device glass">
       <div class="badge">
         <el-icon :size="26"><Connection /></el-icon>
@@ -290,7 +304,15 @@ onUnmounted(() => {
           :disabled="!current && !available"
           @click="toggle"
         >
-          {{ current ? '断开连接' : device?.collectionId ? '接管连接' : '连接设备' }}
+          {{
+            current
+              ? '断开连接'
+              : device?.sessionId
+                ? '面试监测中'
+                : device?.collectionId
+                  ? '接管连接'
+                  : '连接设备'
+          }}
         </el-button>
       </div>
     </section>
