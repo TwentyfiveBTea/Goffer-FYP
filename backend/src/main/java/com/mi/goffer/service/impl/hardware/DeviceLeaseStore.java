@@ -98,6 +98,14 @@ public class DeviceLeaseStore {
         redis.opsForValue().set(ONLINE + id, "1", Duration.ofSeconds(30));
     }
 
+    public String ownedDevice(String userId) {
+        return redis.opsForValue().get(USER + userId);
+    }
+
+    public void offline(String id) {
+        redis.delete(ONLINE + id);
+    }
+
     public boolean online(String id) {
         return Boolean.TRUE.equals(redis.hasKey(ONLINE + id));
     }

@@ -8,7 +8,8 @@ import com.mi.goffer.dto.resp.HardwareDeviceRespDTO;
 import com.mi.goffer.dto.resp.HardwareFrameRespDTO;
 import com.mi.goffer.service.HardwareService;
 import com.mi.goffer.service.impl.hardware.DeviceLeaseStore;
-import com.mi.goffer.service.impl.hardware.ReplayStream;
+import com.mi.goffer.service.impl.hardware.HardwareStreams;
+import com.mi.goffer.service.impl.hardware.PpgStream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -16,6 +17,7 @@ import reactor.core.scheduler.Schedulers;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.ArrayList;
 
 /**
  * @Author: TwentyfiveBTea
@@ -27,53 +29,60 @@ import java.util.List;
 public class HardwareServiceImpl implements HardwareService {
 
     private final DeviceLeaseStore leases;
-    private final ReplayStream replay;
+    private final HardwareStreams streams;
     private final JwtUtil jwt;
 
     @Override
     public List<HardwareDeviceRespDTO> list(String userId) {
-        DevicesDO device = replay.registered();
-        if (device == null) {
-            return List.of();
+        List<HardwareDeviceRespDTO> result = new ArrayList<>();
+        for (PpgStream stream : streams.getAll()) {
+            DevicesDO device = stream.registered();
+            if (device == null) {
+                continue;
+            }
+            String id = device.getDeviceId();
+            DeviceLeaseStore.Lease state = leases.state(id);
+            result.add(HardwareDeviceRespDTO.builder().deviceId(id).name(device.getDeviceName())
+                    .firmware(device.getFirmwareVersion()).source(stream.getSource().getCode()).online(leases.online(id))
+                    .occupied(state.getOwner() != null)
+                    .collectionId(userId.equals(state.getOwner()) ? state.getCollectionId() : null).build());
         }
-        String id = device.getDeviceId();
-        DeviceLeaseStore.Lease state = leases.state(id);
-        return List.of(HardwareDeviceRespDTO.builder().deviceId(id).name(device.getDeviceName())
-                .firmware(device.getFirmwareVersion()).source(device.getDeviceType()).online(leases.online(id))
-                .occupied(state.getOwner() != null).collectionId(userId.equals(state.getOwner()) ? state.getCollectionId() : null)
-                .build());
+        return result;
     }
 
     @Override
     public String control(String userId, String token, String deviceId, String action, HardwareControlReqDTO request) {
-        if (!ReplayStream.ID.equals(deviceId) || (!"release".equals(action) && replay.registered() == null)) {
+        PpgStream stream = streams.find(deviceId);
+        if (stream == null || (!"release".equals(action) && stream.registered() == null)) {
             throw new ClientException("设备未登记或已禁用");
         }
         String id = leases.control(action, userId, token, deviceId, request);
         if ("release".equals(action)) {
-            replay.clear(id);
+            stream.clear(id);
         }
         return id;
     }
 
     @Override
     public Flux<HardwareFrameRespDTO> stream(String userId, String token, String collectionId) {
-        if (replay.registered() == null || !leases.state(ReplayStream.ID).matches(userId, collectionId)) {
+        String deviceId = leases.ownedDevice(userId);
+        PpgStream stream = streams.find(deviceId);
+        if (stream == null || stream.registered() == null || !leases.state(deviceId).matches(userId, collectionId)) {
             throw new ClientException("当前采集已失效或无权访问");
         }
         return Flux.interval(Duration.ZERO, Duration.ofSeconds(1))
                 .onBackpressureLatest()
                 .publishOn(Schedulers.boundedElastic(), 1)
                 .handle((tick, sink) -> {
-                    DeviceLeaseStore.Lease state = leases.state(ReplayStream.ID);
+                    DeviceLeaseStore.Lease state = leases.state(deviceId);
                     if (!state.matches(userId, collectionId) || !jwt.isCurrentToken(userId, token)
-                            || replay.registered() == null) {
+                            || stream.registered() == null) {
                         sink.complete();
                         return;
                     }
-                    HardwareFrameRespDTO frame = replay.frame(collectionId, state.getStartedAt(),
-                            System.currentTimeMillis(), leases.online(ReplayStream.ID));
-                    if (leases.state(ReplayStream.ID).matches(userId, collectionId)) {
+                    HardwareFrameRespDTO frame = stream.frame(collectionId, state.getStartedAt(),
+                            System.currentTimeMillis(), leases.online(deviceId));
+                    if (leases.state(deviceId).matches(userId, collectionId)) {
                         sink.next(frame);
                     } else {
                         sink.complete();

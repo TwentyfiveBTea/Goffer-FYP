@@ -6,7 +6,7 @@ import com.mi.goffer.dao.entity.DevicesDO;
 import com.mi.goffer.dao.mapper.DevicesMapper;
 import com.mi.goffer.dto.resp.HardwareFrameRespDTO;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
+import lombok.Getter;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -16,17 +16,17 @@ import java.util.List;
 /**
  * @Author: TwentyfiveBTea
  * @Date: 2026/12/22
- * @Description: 本机回放数据校验、分流与采集窗口管理
+ * @Description: 单设备数据校验、分流与采集窗口管理
  */
-@Component
 @RequiredArgsConstructor
-public class ReplayStream {
+public class PpgStream {
 
-    public static final String ID = "replay-001";
-    public static final String TOPIC = "goffer/" + ID + "/ppg";
-    private static final String SOURCE = MonitorSourceEnum.REPLAY.getCode();
+    @Getter
+    private final String deviceId;
+    @Getter
+    private final MonitorSourceEnum source;
     private final DevicesMapper devices;
-    private final DeviceLeaseStore leases;
+    protected final DeviceLeaseStore leases;
 
     /**
      * 只保留正在采集的最近十秒。
@@ -41,30 +41,43 @@ public class ReplayStream {
     private long lost;
 
     public DevicesDO registered() {
-        DevicesDO device = devices.selectById(ID);
-        return device != null && Integer.valueOf(1).equals(device.getStatus()) && SOURCE.equals(device.getDeviceType())
+        DevicesDO device = devices.selectById(deviceId);
+        return device != null && Integer.valueOf(1).equals(device.getStatus()) && supports(device)
                 ? device : null;
+    }
+
+    protected boolean supports(DevicesDO device) {
+        return source.getCode().equals(device.getDeviceType());
+    }
+
+    protected synchronized void reset() {
+        window.clear();
+        collection = null;
+        stream = null;
+        lastSample = 0;
+        sequence = 0;
     }
 
     /**
      * 回放没有单独心跳，只有未过期且通过校验的新包可以续在线状态。
      */
-    public synchronized void accept(JsonNode packet, long now) {
+    public synchronized void accept(String topic, JsonNode packet, long now) {
+        long latest = source == MonitorSourceEnum.REAL ? now + 1000 : now;
         String nextStream = packet.path("sessionId").asText("");
         long seq = packet.path("sequence").asLong();
         long start = packet.path("timestamp").asLong();
         JsonNode samples = packet.path("samples");
-        if (!ID.equals(packet.path("deviceId").textValue()) || !SOURCE.equals(packet.path("source").textValue())
+        if (!deviceId.equals(packet.path("deviceId").textValue()) || !source.getCode().equals(packet.path("source").textValue())
                 || !packet.path("sessionId").isTextual() || !nextStream.matches("[a-zA-Z0-9_-]{1,64}")
                 || !packet.path("sequence").isInt() || seq < 1
-                || !packet.path("timestamp").isIntegralNumber() || !packet.path("timestamp").canConvertToLong() || start < now - 3000 || start > now
+                || !packet.path("timestamp").isIntegralNumber() || !packet.path("timestamp").canConvertToLong() || start < now - 3000 || start > latest
                 || !packet.path("sampleRate").isInt() || packet.path("sampleRate").intValue() != 25
                 || !samples.isArray() || samples.isEmpty() || samples.size() > 25) {
             return;
         }
         long end = start + (samples.size() - 1) * 40L;
         boolean same = nextStream.equals(stream);
-        if (end > now || start <= lastSample || (same && seq <= sequence)) {
+        if (end > latest || start <= lastSample || (same && seq <= sequence)) {
             return;
         }
         List<int[]> pairs = new ArrayList<>();
@@ -78,8 +91,11 @@ public class ReplayStream {
             window.clear();
             return;
         }
-        DeviceLeaseStore.Lease lease = leases.state(ID);
+        DeviceLeaseStore.Lease lease = leases.state(deviceId);
         String current = lease.getCollectionId();
+        if (source == MonitorSourceEnum.REAL && (current == null || !current.equals(packet.path("collectionId").textValue()))) {
+            return;
+        }
         boolean continuing = current != null && current.equals(collection);
         if (!continuing) {
             received = 0;
@@ -106,7 +122,9 @@ public class ReplayStream {
         stream = nextStream;
         sequence = seq;
         lastSample = end;
-        leases.heartbeat(ID);
+        if (source == MonitorSourceEnum.REPLAY) {
+            leases.heartbeat(deviceId);
+        }
     }
 
     private boolean valid(JsonNode sample) {
@@ -143,7 +161,7 @@ public class ReplayStream {
             state = "READY";
         }
         List<int[]> samples = current && online ? List.copyOf(window) : List.of();
-        var frame = HardwareFrameRespDTO.builder().deviceId(ID).source(SOURCE).collectionId(id)
+        var frame = HardwareFrameRespDTO.builder().deviceId(deviceId).source(source.getCode()).collectionId(id)
                 .timestamp(now).elapsedSeconds(Math.max(0, (now - started) / 1000)).state(state)
                 .sampleRate(25).received(current ? received : 0).lost(current ? lost : 0).samples(samples);
         if ("READY".equals(state)) {
