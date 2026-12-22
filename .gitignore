@@ -117,3 +117,11 @@ node_modules/
 dist/
 dist-ssr/
 build/
+
+# 实体设备接入工具，按文件放行，证书和配置保留在项目外
+!/tools/esp32/
+/tools/esp32/*
+!/tools/esp32/provision.py
+!/tools/esp32/main.py
+!/tools/esp32/README.md
+!/tools/esp32/wifi_setup.py
