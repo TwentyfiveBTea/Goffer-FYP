@@ -3,11 +3,8 @@ import router from '@/router'
 import axios from 'axios'
 import JSONbigint from 'json-bigint'
 import { useUserStore } from '@/stores'
-//文本转语音，语音转文本基地址
-const baseURL='http://127.0.0.1:8000'
-// const baseURL = 'http://192.168.49.68:8080'
-// const baseURL = 'http://10.41.23.227:8080'
-// const baseURL = 'http://192.168.49.61:8080'
+// 用户端 HTTP、面试 SSE 和独立监测共用同一服务地址。
+const baseURL = import.meta.env.VITE_USER_API_BASE_URL || 'http://127.0.0.1:8000'
 
 /** 与 SSE 一致：HTTP JSON 里 int64 sessionId 用默认 JSON.parse 会失真；超长整型按原始十进制字符串保留 */
 const httpJsonParser = JSONbigint({ storeAsString: true })
