@@ -9,7 +9,7 @@ import java.util.UUID;
 /**
  * @Author: TwentyfiveBTea
  * @Date: 2026/12/22
- * @Description: 独立监测控制请求
+ * @Description: 独立与面试监测控制请求
  */
 @Getter
 @Setter
@@ -25,4 +25,9 @@ public class HardwareControlReqDTO {
      * 续期、接管或释放时提供的采集编号
      */
     private UUID collectionId;
+
+    /**
+     * 本次面试编号，独立监测时为空。
+     */
+    private Long sessionId;
 }
