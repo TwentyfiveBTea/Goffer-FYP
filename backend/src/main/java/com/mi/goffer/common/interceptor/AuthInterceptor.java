@@ -9,7 +9,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import org.springframework.web.servlet.HandlerInterceptor;
+import org.springframework.web.servlet.AsyncHandlerInterceptor;
+import org.springframework.web.servlet.HandlerMapping;
 
 /**
  * @Author: TwentyFiveBTea
@@ -20,7 +21,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class AuthInterceptor implements HandlerInterceptor {
+public class AuthInterceptor implements AsyncHandlerInterceptor {
 
     private final JwtUtil jwtUtil;
 
@@ -33,8 +34,14 @@ public class AuthInterceptor implements HandlerInterceptor {
         // 从请求头提取 Token
         String authHeader = request.getHeader("Authorization");
 
-        // 如果没有 Authorizatoin 头，放行
+        String pattern = String.valueOf(request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE));
+        boolean hardware = pattern.startsWith("/goffer/hardware/");
+        // 硬件数据只能由已登录用户访问。其他路径沿用原放行规则。
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            if (hardware && !"OPTIONS".equals(request.getMethod())) {
+                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                return false;
+            }
             return true;
         }
 
@@ -54,8 +61,12 @@ public class AuthInterceptor implements HandlerInterceptor {
             throw new ClientException("用户未授权");
         }
 
+        if (hardware && !jwtUtil.isCurrentToken(userId, token)) {
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            return false;
+        }
         // 检查用户 Token 是否存在于 Redis（已退出登录则不在）
-        if (!jwtUtil.isTokenExists(userId)) {
+        if (!hardware && !jwtUtil.isTokenExists(userId)) {
             log.warn("Redis中不存在该用户的token: {}", userId);
             throw new ClientException("Token已失效，请重新登录");
         }
@@ -64,6 +75,11 @@ public class AuthInterceptor implements HandlerInterceptor {
         return true;
     }
 
+
+    @Override
+    public void afterConcurrentHandlingStarted(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        UserContext.clear();
+    }
 
     @Override
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) {

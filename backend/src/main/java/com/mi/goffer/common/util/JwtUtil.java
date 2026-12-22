@@ -140,6 +140,13 @@ public class JwtUtil {
     }
 
     /**
+     * 核对当前有效的登录令牌，避免旧登录继续读取监测流。
+     */
+    public boolean isCurrentToken(String userId, String token) {
+        return token != null && token.equals(stringRedisTemplate.opsForValue().get(RedisCacheConstant.USER_TOKEN_KEY + userId));
+    }
+
+    /**
      * 获取 JwtConfig
      *
      * @return JwtConfig
