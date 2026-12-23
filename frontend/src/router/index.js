@@ -59,6 +59,11 @@ const router = createRouter({
       ],
     },
     {
+      path: '/interview-report/:id',
+      component: () => import('@/views/InterviewReview/InterviewReport.vue'),
+      props: true,
+    },
+    {
       path: '/login',
       component: Login,
     },

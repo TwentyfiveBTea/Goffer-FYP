@@ -539,6 +539,11 @@ onUnmounted(() => {
               </div>
             </template>
           </el-table-column>
+          <el-table-column label="复盘" fixed="right" width="82" align="center">
+            <template #default="{ row }">
+              <RouterLink :to="'/interview-report/' + row.sessionId">看报告</RouterLink>
+            </template>
+          </el-table-column>
           <el-table-column type="expand" label="详情" fixed="right" width="66" align="center">
             <template #default="{ row }">
               <div class="history-chat-area">
