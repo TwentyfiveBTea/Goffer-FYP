@@ -777,6 +777,7 @@ public class AssistantServiceImpl implements AssistantService {
                 .in(SessionsDO::getStatus, 0, 1)
                 .orderByDesc(SessionsDO::getCreateTime));
         List<ScoresDO> scores = scoresMapper.selectList(Wrappers.lambdaQuery(ScoresDO.class)
+                .select(ScoresDO::getSessionId, ScoresDO::getScore)
                 .eq(ScoresDO::getUserId, userId));
         // sessionId -> ScoresDO
         Map<Long, ScoresDO> scoreMaps = scores.stream()

@@ -1,5 +1,6 @@
 package com.mi.goffer.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.mi.goffer.dao.entity.ScoresDO;
 import com.mi.goffer.dao.mapper.ScoresMapper;
@@ -24,6 +25,12 @@ public class ScoreServiceImpl implements ScoreService {
 
     private final ScoresMapper scoresMapper;
 
+    private LambdaQueryWrapper<ScoresDO> visibleScores(String userId) {
+        return Wrappers.lambdaQuery(ScoresDO.class).eq(ScoresDO::getUserId, userId)
+                .exists("SELECT 1 FROM sessions s WHERE s.session_id=scores.session_id "
+                        + "AND s.user_id=scores.user_id AND s.is_deleted=0");
+    }
+
     /**
      * 获取用户总分
      *
@@ -32,8 +39,7 @@ public class ScoreServiceImpl implements ScoreService {
      */
     @Override
     public Integer getTotalScore(String userId) {
-        return (int) scoresMapper.selectList(Wrappers.lambdaQuery(ScoresDO.class)
-                        .eq(ScoresDO::getUserId, userId))
+        return (int) scoresMapper.selectList(visibleScores(userId).select(ScoresDO::getTotalScore))
                 .stream()
                 .mapToInt(ScoresDO::getTotalScore)
                 .average()
@@ -48,8 +54,7 @@ public class ScoreServiceImpl implements ScoreService {
      */
     @Override
     public List<CategoryScoreRespDTO> getCategoryScore(String userId) {
-        List<ScoresDO> scores = scoresMapper.selectList(Wrappers.lambdaQuery(ScoresDO.class)
-                .eq(ScoresDO::getUserId, userId));
+        List<ScoresDO> scores = scoresMapper.selectList(visibleScores(userId).select(ScoresDO::getScore));
         return scores.stream()
                 .flatMap(score -> score.getScore().entrySet().stream())
                 .collect(Collectors.groupingBy(
@@ -72,9 +77,9 @@ public class ScoreServiceImpl implements ScoreService {
      */
     @Override
     public List<AbilityGrowthCurveRespDTO> getAbilityGrowthCurve(String userId) {
-        List<ScoresDO> scores = scoresMapper.selectList(Wrappers.lambdaQuery(ScoresDO.class)
-                .eq(ScoresDO::getUserId, userId)
-                .orderByDesc(ScoresDO::getScoreId)
+        List<ScoresDO> scores = scoresMapper.selectList(visibleScores(userId)
+                .select(ScoresDO::getCreateTime, ScoresDO::getScore)
+                .orderByDesc(ScoresDO::getCreateTime, ScoresDO::getScoreId)
                 .last("LIMIT 8"));
         return scores.stream()
                 .flatMap(score -> score.getScore().entrySet().stream()
