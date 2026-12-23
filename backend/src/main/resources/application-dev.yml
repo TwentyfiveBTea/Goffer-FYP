@@ -1,0 +1,124 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: goffer
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 80MB
+
+  # PostgreSQL 数据库配置
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  # Redis 配置
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE}
+
+  # 邮件配置
+  mail:
+    host: ${MAIL_HOST}
+    username: ${MAIL_USERNAME}
+    password: ${MAIL_PASSWORD}
+    port: ${MAIL_PORT}
+    protocol: ${MAIL_PROTOCOL}
+    default-encoding: UTF-8
+    properties:
+      mail:
+        smtp:
+          auth: true
+          ssl:
+            enable: true
+            trust: ${MAIL_HOST}
+
+# MyBatis Plus 配置
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+
+# JWT 配置
+jwt:
+  secret: ${JWT_SECRET}
+  expiration: 15d
+  header: Authorization
+  prefix: Bearer
+  prefix-length: 7
+
+# 导入配置
+knowledge:
+  # 仅知识库读写需要此配置，头像继续使用 aws.s3
+  s3:
+    endpoint: ${KNOWLEDGE_S3_ENDPOINT:}
+    region: ${KNOWLEDGE_S3_REGION:}
+    bucket: ${KNOWLEDGE_S3_BUCKET:}
+    access-key: ${KNOWLEDGE_S3_ACCESS_KEY:}
+    secret-key: ${KNOWLEDGE_S3_SECRET_KEY:}
+    path-style: ${KNOWLEDGE_S3_PATH_STYLE:true}
+
+  import:
+    # 八股文件夹路径
+    source-dir: ${KNOWLEDGE_SOURCE_DIR}
+    # 每批导入的知识条数
+    batch-size: ${KNOWLEDGE_BATCH_SIZE}
+
+# LangChain4j 配置
+langchain4j:
+  open-ai:
+    chat-model:
+      api-key: ${SILICONFLOW_API_KEY}
+      model-name: ${CHAT_MODEL}
+      base-url: ${SILICONFLOW_CHAT_URL}
+      timeout: 150000
+      log-requests: false
+      log-responses: false
+    streaming-chat-model:
+      api-key: ${SILICONFLOW_API_KEY}
+      model-name: ${STREAMING_CHAT_MODEL}
+      base-url: ${SILICONFLOW_CHAT_URL}
+      timeout: 150000
+      log-requests: false
+      log-responses: false
+    embedding-model:
+      api-key: ${SILICONFLOW_API_KEY}
+      model-name: ${EMBEDDING_MODEL}
+      base-url: ${SILICONFLOW_BASE_URL}
+
+voice:
+  asr:
+    api-key: ${SILICONFLOW_API_KEY}
+    model-name: ${ASR_MODEL}
+    base-url: ${SILICONFLOW_BASE_URL}
+    max-duration-seconds: ${ASR_MAX_DURATION_SECONDS}  # 限制单次录音时长（用于兜底，无实际作用）
+  tts:
+    api-key: ${SILICONFLOW_API_KEY}
+    model-name: ${TTS_MODEL}
+    base-url: ${SILICONFLOW_BASE_URL}
+    voice: ${TTS_VOICE}
+    sample-rate: ${TTS_SAMPLE_RATE}
+    format: ${TTS_FORMAT}
+
+# AWS S3 配置
+aws:
+  s3:
+    endpoint: ${S3_ENDPOINT}
+    region: ${S3_REGION}
+    bucket-name: ${S3_BUCKET_NAME}
+    access-key-id: ${S3_ACCESS_KEY_ID}
+    secret-access-key: ${S3_SECRET_ACCESS_KEY}
+    path-style-access: ${S3_PATH_STYLE_ACCESS}
+
+# 日志配置
+logging:
+  level:
+    com.goffer: debug
+    dev.langchain4j: debug

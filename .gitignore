@@ -104,6 +104,9 @@ application-dev.yml
 application-dev.yaml
 application-dev.properties
 application-local.*
+# 后端共享开发配置，凭证通过环境变量注入
+!/backend/src/main/resources/application-dev.yml
+!/backend/src/main/resources/application-dev.yaml
 
 # Logs
 logs/
