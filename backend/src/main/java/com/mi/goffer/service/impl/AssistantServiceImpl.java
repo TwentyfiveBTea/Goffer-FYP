@@ -763,9 +763,13 @@ public class AssistantServiceImpl implements AssistantService {
      */
     @Override
     public List<InterviewHistoryInfoRespDTO> getInterviewHistoryInfo(String userId, Integer mode) {
+        if (mode != null && mode != 1 && mode != 2) {
+            throw new ClientException(SESSION_MODE_NOT_INTERVIEW);
+        }
         List<SessionsDO> sessions = sessionsMapper.selectList(Wrappers.lambdaQuery(SessionsDO.class)
                 .eq(SessionsDO::getUserId, userId)
-                .eq(SessionsDO::getMode, 1)
+                .in(SessionsDO::getMode, 1, 2)
+                .eq(mode != null, SessionsDO::getMode, mode)
                 .eq(SessionsDO::getIsDeleted, 0)
                 .in(SessionsDO::getStatus, 0, 1)
                 .orderByDesc(SessionsDO::getCreateTime));

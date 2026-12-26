@@ -1,4 +1,5 @@
 <script setup>
+import { useUserStore } from '@/stores/modules/user'
 import InterviewMonitor from './InterviewMonitor.vue'
 import { useInterviewSession } from '@/composables/useInterviewSession'
 import MarkdownMessage from '@/components/MarkdownMessage.vue'
@@ -20,6 +21,7 @@ import { runAppendInterviewScoreDetailIfNeeded } from '@/utils/interviewScoreDet
 import { formatAiMessageText } from '@/utils/formatAiDisplay'
 import { splitLastAiBubbleAfterMockInterviewStream } from '@/utils/interviewReviewDisplay'
 
+const userStore = useUserStore()
 const chatStore = useChatStore()
 const { session, ensureSession, monitor, remember, forget } = useInterviewSession(InterviewMode.BACKEND)
 const sendIcon = ref(null)
@@ -241,7 +243,7 @@ const sendMessage = async () => {
     }
     await scrollToBottom()
   } catch (err) {
-    console.error('算法与数据结构模拟面试流式接口失败:', err)
+    console.error('后端开发模拟面试流式接口失败:', err)
     chatStore.removeTrailingEmptyAiJava()
     ElMessage.error(err?.message || '对话请求失败')
   }
@@ -257,19 +259,12 @@ function gotoClickInput() {
     isActive.value = false
   }, 2000)
 }
-//跳转到前端模拟面试
-const selectHtml = () => {
-  router.push('/aigo-mock')
-}
-const selectJava = () => {
-  router.push('/llm-mock')
-}
 onMounted(() => {
-  chatStore.resetLLMMockInterviewOnEnter()
+  chatStore.resetAIgoMockInterviewOnEnter()
 })
 
 watch(
-  chatStore.javaTalkingList,
+  () => chatStore.AIgoTalkingList,
   async () => {
     await scrollToBottom()
   },
@@ -290,7 +285,7 @@ watch(
   <div class="conversation">
     <div class="conversation-body">
       <div class="conversation-head">
-        <h1>算法与数据结构模拟面试</h1>
+        <h1>后端开发模拟面试</h1>
       </div>
       <InterviewMonitor
         ref="monitor"
@@ -321,7 +316,7 @@ watch(
                   </div>
                   <div class="user-talking" v-if="msg.role === 'user'">
                     <div class="talking-icon"><img src="@/assets/user.png" /></div>
-                    <span class="talking-name">{{ msg.talkingName || row.talkingName }}</span>
+                    <span class="talking-name">{{ userStore.displayName }}</span>
                     <div class="content">
                       <p>
                         {{ msg.text }}
@@ -339,7 +334,7 @@ watch(
       <div class="direction" v-show="!showListeningOverlay">
         <TrackPicker
           :selected="$route.path"
-          @select="$event === '/llm-mock' ? selectJava() : selectHtml()"
+          @select="router.push($event)"
         />
       </div>
       <div

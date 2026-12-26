@@ -14,10 +14,7 @@ const router = useRouter()
 const userStore = useUserStore()
 const { userEmail: userEmailRef } = storeToRefs(userStore)
 /** 与登录页一致：展示已持久化的登录邮箱；无则占位提示 */
-const username = computed(() => {
-  const u = userStore.username
-  return u && String(u).trim() ? String(u).trim() : 'Goffer 用户'
-})
+const username = computed(() => userStore.displayName)
 const email = computed(() => {
   const e = userEmailRef.value
   return e && String(e).trim() ? String(e).trim() : ''

@@ -68,6 +68,7 @@ const dologin = async () => {
       emailCode: formModel.value.code,
     })
     if (response.data.token) {
+      userStore.setUsername(response.data.username || '')
       userStore.setToken(response.data.token)
     }
     const loginEmail = String(formModel.value.email || '').trim()

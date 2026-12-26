@@ -12,14 +12,14 @@ defineEmits(['select'])
       :aria-pressed="selected === '/llm-mock'"
       @click="$emit('select', '/llm-mock')"
     >
-      <el-icon><Box /></el-icon>大模型应用开发
+      <el-icon><Box /></el-icon>前端开发
     </button>
     <button
       type="button"
       :aria-pressed="selected === '/aigo-mock'"
       @click="$emit('select', '/aigo-mock')"
     >
-      <el-icon><Cpu /></el-icon>算法与数据结构
+      <el-icon><Cpu /></el-icon>后端开发
     </button>
   </div>
 </template>

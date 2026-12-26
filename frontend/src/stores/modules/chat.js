@@ -1,3 +1,4 @@
+import { useUserStore } from './user'
 import { ref, onMounted, nextTick } from 'vue'
 import { defineStore } from 'pinia'
 import { useSpeech } from '@/composables/useSpeech'
@@ -21,7 +22,7 @@ const GENERAL_TALKING_INITIAL = () => [
   },
 ]
 
-/** 大模型模拟面试页进入时的默认首屏（仅一条欢迎语） */
+/** 前端开发模拟面试页进入时的默认首屏（仅一条欢迎语） */
 const LLM_TALKING_INITIAL = () => [
   {
     id: 'hmtk-001',
@@ -29,13 +30,13 @@ const LLM_TALKING_INITIAL = () => [
     messages: [
       {
         role: 'ai',
-        text: ' 欢迎来到本次模拟面试！很欣喜你选择了大模型应用开发方向，接下来我会围绕大模型应用开发相关技术为你出题，看看你对大模型应用开发知识的掌握程度，准备好了我们就开启这场面试之旅啦。 ',
+        text: ' 欢迎来到本次模拟面试！很欣喜你选择了前端开发方向，接下来我会围绕前端开发相关技术为你出题，看看你对前端开发知识的掌握程度，准备好了我们就开启这场面试之旅啦。 ',
       },
     ],
   },
 ]
 
-/** 算法模拟面试页进入时的默认首屏（仅一条欢迎语） */
+/** 后端开发模拟面试页进入时的默认首屏（仅一条欢迎语） */
 const AIgo_TALKING_INITIAL = () => [
   {
     id: 'jatk-001',
@@ -43,13 +44,14 @@ const AIgo_TALKING_INITIAL = () => [
     messages: [
       {
         role: 'ai',
-        text: ' 欢迎来到本次模拟面试！很欣喜你选择了算法与数据结构方向，接下来我会围绕算法与数据结构相关技术为你出题，看看你对算法与数据结构知识的掌握程度，准备好了我们就开启这场面试之旅啦。 ',
+        text: ' 欢迎来到本次模拟面试！很欣喜你选择了后端开发方向，接下来我会围绕后端开发相关技术为你出题，看看你对后端开发知识的掌握程度，准备好了我们就开启这场面试之旅啦。 ',
       },
     ],
   },
 ]
 
 export const useChatStore = defineStore('chat', () => {
+  const userStore = useUserStore()
   // 当前会话 id：侧栏高亮、普通对话 /goffer/chat、历史记录路由等主要复用
   const currentSessionId = ref('')
   /** 模拟面试 HTML/Java 专用：仅用于 POST /goffer/interview，与普通对话 session 隔离 */
@@ -57,13 +59,13 @@ export const useChatStore = defineStore('chat', () => {
   const sessions = ref([
     {
       id: '1',
-      title: '算法与数据结构校招面试',
+      title: '后端开发校招面试',
       track: 'html',
       messages: [
         {
           role: 'ai',
           talkingName: 'AI面试官',
-          text: ' 欢迎来到本次模拟面试！很欣喜你选择了算法与数据结构方向，接下来我会围绕算法与数据结构相关技术为你出题，看看你对算法与数据结构知识的掌握程度，准备好了我们就开启这场面试之旅啦。 ',
+          text: ' 欢迎来到本次模拟面试！很欣喜你选择了后端开发方向，接下来我会围绕后端开发相关技术为你出题，看看你对后端开发知识的掌握程度，准备好了我们就开启这场面试之旅啦。 ',
         }
       ]
     }
@@ -95,11 +97,11 @@ export const useChatStore = defineStore('chat', () => {
         { name: 'JAVA', value: 90 },
         { name: 'SPRING', value: 85 },
       ],
-      candidateName: '张三',
+      candidateName: userStore.displayName,
       messages: [
         {
           role: 'ai',
-          text: '你好,张三。欢迎参加今天的Java 后端开发面试。首先,你能简单介绍一下你自己,并聊聊你对 Java 集合框架的理解吗?',
+          text: '你好。欢迎参加今天的Java 后端开发面试。首先,你能简单介绍一下你自己,并聊聊你对 Java 集合框架的理解吗?',
         },
         {
           role: 'user',
@@ -196,7 +198,7 @@ export const useChatStore = defineStore('chat', () => {
         id: `INT-${Date.now()}`,
         date: new Date().toLocaleString('zh-CN', { hour12: false }),
         scores: [],
-        candidateName: '张三',
+        candidateName: userStore.displayName,
         messages: [],
         linkedSessionId: sid,
       }
@@ -222,7 +224,7 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   /**
-   * 每次进入「大模型模拟面试」页：清空列表与持久化，并移除 track=llm 的会话行，避免与旧会话串话。
+   * 每次进入「前端开发模拟面试」页：清空列表与持久化，并移除 track=llm 的会话行，避免与旧会话串话。
    */
   function resetLLMMockInterviewOnEnter() {
     LLMTalkingList.value = JSON.parse(JSON.stringify(LLM_TALKING_INITIAL()))
@@ -259,7 +261,7 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   /**
-   * 每次进入「算法模拟面试」页：清空列表与持久化，并移除 track=aigo 的会话行，避免与旧会话串话。
+   * 每次进入「后端开发模拟面试」页：清空列表与持久化，并移除 track=aigo 的会话行，避免与旧会话串话。
    */
   function resetAIgoMockInterviewOnEnter() {
     AIgoTalkingList.value = JSON.parse(JSON.stringify(AIgo_TALKING_INITIAL()))
@@ -304,7 +306,7 @@ export const useChatStore = defineStore('chat', () => {
     // 兼容原页面展示：仍更新对应 talkingList（不作为历史主数据源）
     const newItem = {
       id: `s_${Date.now()}`,
-      talkingName: '张三',
+      talkingName: userStore.displayName,
       messages: [{ role: 'user', text }],
     }
     switch (tab) {
@@ -376,7 +378,7 @@ export const useChatStore = defineStore('chat', () => {
 
     const userMessage = {
       role: 'user',
-      talkingName: '张三',
+      talkingName: userStore.displayName,
       text,
     }
     targetSession.messages.push(userMessage)
@@ -384,9 +386,9 @@ export const useChatStore = defineStore('chat', () => {
     const userMessageCount = targetSession.messages.filter((m) => m.role === 'user').length
     if ((targetSession.title === '新对话' || !targetSession.title) && userMessageCount === 1) {
       if (tab === 'llm') {
-        targetSession.title = '模拟大模型应用开发面试'
+        targetSession.title = '模拟前端开发面试'
       } else if (tab === 'aigo') {
-        targetSession.title = '模拟算法与数据结构面试'
+        targetSession.title = '模拟后端开发面试'
       } else {
         targetSession.title = text.replace(/\s+/g, ' ').slice(0, 16) || '新对话'
       }
@@ -580,8 +582,8 @@ export const useChatStore = defineStore('chat', () => {
     if (!t) return
     AIgoTalkingList.value.push({
       id: `jvu-${Date.now()}`,
-      talkingName: '张三',
-      messages: [{ role: 'user', talkingName: '张三', text: t }],
+      talkingName: userStore.displayName,
+      messages: [{ role: 'user', talkingName: userStore.displayName, text: t }],
     })
     try {
       localStorage.setItem('chat-AIgoTalkingList', JSON.stringify(AIgoTalkingList.value))
@@ -592,7 +594,7 @@ export const useChatStore = defineStore('chat', () => {
     if (targetSession?.messages) {
       targetSession.messages.push({
         role: 'user',
-        talkingName: '张三',
+        talkingName: userStore.displayName,
         text: t,
       })
       localStorage.setItem('chatSessions', JSON.stringify(sessions.value))
@@ -636,8 +638,8 @@ export const useChatStore = defineStore('chat', () => {
     if (!t) return
    LLMTalkingList.value.push({
       id: `hvu-${Date.now()}`,
-      talkingName: '张三',
-      messages: [{ role: 'user', talkingName: '张三', text: t }],
+      talkingName: userStore.displayName,
+      messages: [{ role: 'user', talkingName: userStore.displayName, text: t }],
     })
     try {
       localStorage.setItem('chat-LLMTalkingList', JSON.stringify(LLMTalkingList.value))
@@ -648,7 +650,7 @@ export const useChatStore = defineStore('chat', () => {
     if (targetSession?.messages) {
       targetSession.messages.push({
         role: 'user',
-        talkingName: '张三',
+        talkingName: userStore.displayName,
         text: t,
       })
       localStorage.setItem('chatSessions', JSON.stringify(sessions.value))
@@ -756,7 +758,7 @@ export const useChatStore = defineStore('chat', () => {
     }
     targetSession.messages.push({
       role: 'user',
-      talkingName: '张三',
+      talkingName: userStore.displayName,
       text,
     })
     localStorage.setItem('chatSessions', JSON.stringify(sessions.value))

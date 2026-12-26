@@ -1,4 +1,5 @@
 <script setup>
+import { useUserStore } from '@/stores/modules/user'
 import MarkdownMessage from '@/components/MarkdownMessage.vue'
 import router from '@/router'
 import { useRoute } from 'vue-router'
@@ -16,6 +17,7 @@ import { useChatStore } from '@/stores/modules/chat'
 import { speechToText, textToSpeech } from '@/apis/voice'
 import { streamGofferChat } from '@/utils/sseService'
 
+const userStore = useUserStore()
 const chatStore = useChatStore()
 const route = useRoute()
 const sendIcon = ref(null)
@@ -289,7 +291,7 @@ onUnmounted(() => {
                 </div>
                 <div class="user-talking" v-if="msg.role === 'user'">
                   <div class="talking-icon"><img src="@/assets/user.png" alt="" /></div>
-                  <span class="talking-name">{{ msg.talkingName || row.talkingName }}</span>
+                  <span class="talking-name">{{ userStore.displayName }}</span>
                   <div class="content">
                     <p>{{ msg.text }}</p>
                   </div>

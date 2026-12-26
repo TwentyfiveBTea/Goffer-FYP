@@ -14,6 +14,8 @@ import org.springframework.web.multipart.MultipartFile;
  */
 public interface UserService extends IService<UsersDO> {
 
+    String currentUsername();
+
     /**
      * 发送邮箱验证码
      * @param email 邮箱

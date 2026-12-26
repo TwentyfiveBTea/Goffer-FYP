@@ -1,6 +1,6 @@
 <script setup>
 /**
- * 技术赛道选择页：只展示综合赛道首条 AI 引导语 + 大模型和算法入口。
+ * 技术赛道选择页：只展示综合赛道首条 AI 引导语 + 前端和后端入口。
  * 完整聊天记录在首页综合对话与「历史记录 / 面试回顾」中查看。
  */
 import TrackPicker from '@/components/TrackPicker.vue'
@@ -24,12 +24,6 @@ const greetingText = computed(() => {
   return GENERAL_GREETING_FALLBACK
 })
 
-const selectHtml = () => {
-  router.push('/aigo-mock')
-}
-const selectJava = () => {
-  router.push('/llm-mock')
-}
 </script>
 
 <template>
@@ -40,7 +34,7 @@ const selectJava = () => {
     <TrackPicker :selected="selectedTrack" @select="selectedTrack = $event" />
     <button
       class="action-primary"
-      @click="selectedTrack === '/llm-mock' ? selectJava() : selectHtml()"
+      @click="router.push(selectedTrack)"
     >
       开始面试
     </button>

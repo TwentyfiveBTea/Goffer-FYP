@@ -1,4 +1,5 @@
 <script setup>
+import { useUserStore } from '@/stores/modules/user'
 import MarkdownMessage from '@/components/MarkdownMessage.vue'
 import { ref, onMounted, nextTick, watch, computed } from 'vue'
 import originalSrc from '@/assets/send.png'
@@ -11,6 +12,7 @@ import { useChatStore } from '@/stores/modules/chat'
 import { useRoute } from 'vue-router'
 import { getChatMessage } from '@/apis/chat'
 
+const userStore = useUserStore()
 const route = useRoute()
 const chatStore = useChatStore()
 
@@ -153,7 +155,7 @@ watch(
               </div>
               <div class="user-talking" v-if="msg.role === 'user'">
                 <div class="talking-icon"><img src="@/assets/user.png" alt="" /></div>
-                <div class="talking-name">{{ msg.talkingName || '我' }}</div>
+                <div class="talking-name">{{ userStore.displayName }}</div>
                 <div class="content">
                   <p>{{ msg.text }}</p>
                 </div>

@@ -22,9 +22,11 @@ export const authenticateUser = ({ email, emailCode }) =>
     )
     .then((res) => res.data)
 
+export const currentUsername = () => request.get('/goffer/user/username')
+
 //修改用户名接口
 export const updateUsername = ({ username }) =>
-  request.put(`/goffer/user/username?username=${username}`)
+  request.put('/goffer/user/username', null, { params: { username } })
 
 //修改邮箱接口
 export const updateEmail = ({ email, emailCode }) =>

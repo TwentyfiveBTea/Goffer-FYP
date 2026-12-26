@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 
 export const useUserStore = defineStore(
@@ -36,6 +36,7 @@ export const useUserStore = defineStore(
       removeToken,
       clearUserProfile,
       username,
+      displayName: computed(() => username.value?.trim() || 'Goffer 用户'),
       setUsername,
       userEmail,
       setUserEmail,

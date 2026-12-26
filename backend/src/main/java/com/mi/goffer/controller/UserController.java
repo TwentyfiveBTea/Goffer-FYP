@@ -46,6 +46,11 @@ public class UserController {
         return Results.success(userService.authenticate(reqDTO));
     }
 
+    @GetMapping("username")
+    public Result<String> currentUsername() {
+        return Results.success(userService.currentUsername());
+    }
+
     /**
      * 修改用户名
      *

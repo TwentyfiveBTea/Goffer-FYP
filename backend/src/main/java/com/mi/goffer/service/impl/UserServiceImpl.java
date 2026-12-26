@@ -102,6 +102,15 @@ public class UserServiceImpl extends ServiceImpl<UsersMapper, UsersDO> implement
         return respDTO;
     }
 
+    @Override
+    public String currentUsername() {
+        UsersDO user = baseMapper.selectById(UserContext.getCurrentUserId());
+        if (user == null) {
+            throw new ClientException(USER_NOT_FOUND);
+        }
+        return user.getUserName();
+    }
+
     /**
      * 修改用户名
      */

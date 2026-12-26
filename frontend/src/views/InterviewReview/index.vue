@@ -1,4 +1,5 @@
 <script setup>
+import { useUserStore } from '@/stores/modules/user'
 import MarkdownMessage from '@/components/MarkdownMessage.vue'
 // import { useChatStore } from '@/stores/modules/chat'
 import * as echarts from 'echarts'
@@ -10,6 +11,7 @@ import { normalizeSessionIdParam } from '@/utils/sessionId'
 import { expandInterviewMessagesForReview } from '@/utils/interviewReviewDisplay'
 import { formatAiMessageText } from '@/utils/formatAiDisplay'
 
+const userStore = useUserStore()
 const avgScroe = ref(0)
 // const chatStore = useChatStore()
 const scoreCategoryList = ref([])
@@ -567,7 +569,7 @@ onUnmounted(() => {
                     </div>
                     <div class="chat-right" v-if="msg.role === 'user'">
                       <div class="chat-right-head">
-                        <div class="chat-sender">候选人-{{ row.candidateName || '用户' }}</div>
+                        <div class="chat-sender">候选人-{{ userStore.displayName }}</div>
                         <div class="chat-ai-icon"><img src="@/assets/user.png" alt="" /></div>
                       </div>
                       <div class="chat-text">{{ msg.text }}</div>
