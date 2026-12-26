@@ -63,6 +63,7 @@ import static com.mi.goffer.common.convention.errorcode.BaseErrorCode.*;
 @RequiredArgsConstructor
 public class AssistantServiceImpl implements AssistantService {
 
+    private static final String INVALID_SCORE = "\n\n评分数据不完整，本次未保存评分，请重新发送“结束面试”。";
     private record TurnKey(String userId, Long sessionId) {}
 
     private final Set<TurnKey> activeTurns = ConcurrentHashMap.newKeySet();
@@ -290,8 +291,9 @@ public class AssistantServiceImpl implements AssistantService {
                         .build();
                 messagesMapper.insert(aiMessageDO);
                 // 检测并保存评分（仅在面试进行中状态才处理）
-                if (currentStatus == 0) {
-                    parseAndSaveScore(userId, interviewMode, aiMessageDO.getSessionId(), aiResponse);
+                if (currentStatus == 0 && needsScore(message, aiResponse)
+                        && !parseAndSaveScore(userId, interviewMode, finalSessionId, aiResponse)) {
+                    emitter.next(InterviewRespDTO.builder().sessionId(finalSessionId).content(INVALID_SCORE).build());
                 }
                 emitter.complete();
             }
@@ -514,6 +516,7 @@ public class AssistantServiceImpl implements AssistantService {
         }
 
         int interviewMode = sessionsDO.getMode();
+        boolean inProgress = sessionsDO.getStatus() == 0;
         List<ChatMessage> messageList = interviewMessages.build(sessionsDO, uncompressedMessages, message, true);
         // 流式响应
         StringBuffer fullResponse = new StringBuffer();
@@ -567,8 +570,10 @@ public class AssistantServiceImpl implements AssistantService {
                         .content(aiResponse)
                         .build());
                 // 仅在面试复盘阶段（有 JSON 评分数据时）才解析并保存
-                if (aiResponse.contains("totalScore")) {
-                    parseAndSaveScore(userId, interviewMode, sessionId, aiResponse);
+                if (inProgress && needsScore(message, aiResponse)
+                        && !parseAndSaveScore(userId, interviewMode, sessionId, aiResponse)) {
+                    onPartial.accept(INVALID_SCORE);
+                    filteredForTts += INVALID_SCORE;
                 }
                 // 通知完成，传递过滤后的文本供 TTS 使用
                 onComplete.accept(filteredForTts);
@@ -695,17 +700,9 @@ public class AssistantServiceImpl implements AssistantService {
         if (idx == -1) {
             return null;
         }
-        int start = idx;
-        while (start > 0 && text.charAt(start - 1) != '{') {
-            start--;
-        }
-        // 如果向前找不到 {，说明 { 不在 totalScore 前面（非法情况）
-        // 如果向前找不到 {，尝试从 totalScore 位置向后找到第一个 {
-        if (start == 0 || text.charAt(start) != '{') {
-            start = text.indexOf("{", idx);
-            if (start == -1) {
-                return null;
-            }
+        int start = text.lastIndexOf('{', idx);
+        if (start < 0) {
+            return null;
         }
         int braceCount = 0;
         int end = start;
@@ -899,6 +896,12 @@ public class AssistantServiceImpl implements AssistantService {
                 .toList();
     }
 
+    private boolean needsScore(String message, String answer) {
+        return InterviewMessageBuilder.requestsReview(message) || answer.contains("totalScore")
+                || answer.contains("面试结束，以下是本次复盘")
+                || (answer.contains("总体评价") && answer.contains("进阶建议"));
+    }
+
     private void checkTurn(SessionsDO session, String message) {
         boolean empty = StringUtils.isBlank(message);
         if (session.getStatus() == 1 && (empty || InterviewMessageBuilder.requestsReview(message)
@@ -1015,7 +1018,7 @@ public class AssistantServiceImpl implements AssistantService {
      * @param mode       面试岗位
      * @param aiResponse AI 完整回复
      */
-    private void parseAndSaveScore(String userId, int mode, Long sessionId, String aiResponse) {
+    private boolean parseAndSaveScore(String userId, int mode, Long sessionId, String aiResponse) {
         String jsonStr = null;
 
         // 优先：尝试从代码块中提取 JSON
@@ -1031,7 +1034,7 @@ public class AssistantServiceImpl implements AssistantService {
 
         if (jsonStr == null) {
             log.debug("无法从 AI 回复中提取 JSON（可能是非复盘阶段）, sessionId: {}", sessionId);
-            return;
+            return false;
         }
 
         ObjectMapper objectMapper = new ObjectMapper();
@@ -1044,13 +1047,13 @@ public class AssistantServiceImpl implements AssistantService {
                     || !List.of("evaluation", "advantages", "disadvantages", "suggestion").stream()
                     .allMatch(key -> jsonNode.path(key).isTextual() && !jsonNode.path(key).asText().isBlank())) {
                 log.warn("复盘字段不符合评分模板");
-                return;
+                return false;
             }
             for (String module : modules) {
                 JsonNode value = scores.path(module);
                 if (!value.isInt() || value.intValue() < 0 || value.intValue() > 100) {
                     log.warn("复盘分项缺失或超出范围");
-                    return;
+                    return false;
                 }
             }
             Map<String, Integer> scoreMap = objectMapper.convertValue(scores, new TypeReference<>() {});
@@ -1066,7 +1069,7 @@ public class AssistantServiceImpl implements AssistantService {
                     .suggestion(jsonNode.get("suggestion").asText())
                     .build();
             // 先条件结束面试，再读取最终绑定的来源。并发结束只允许一份评分落库。
-            transaction.executeWithoutResult(status -> {
+            boolean saved = Boolean.TRUE.equals(transaction.execute(status -> {
                 int updated = sessionsMapper.update(Wrappers.lambdaUpdate(SessionsDO.class)
                         .eq(SessionsDO::getSessionId, sessionId).eq(SessionsDO::getUserId, userId)
                         .in(SessionsDO::getMode, 1, 2).eq(SessionsDO::getIsDeleted, 0)
@@ -1076,12 +1079,15 @@ public class AssistantServiceImpl implements AssistantService {
                     scoresDO.setMonitorSource(sessionsMapper.selectById(sessionId).getMonitorSource());
                     scoresMapper.insert(scoresDO);
                 }
-            });
-            if (scoresDO.getMonitorSource() != null) {
+                return updated == 1;
+            }));
+            if (saved && scoresDO.getMonitorSource() != null) {
                 monitor.finish(userId, sessionId);
             }
+            return saved;
         } catch (Exception e) {
             log.error("保存面试评分失败，异常类型 {}", e.getClass().getSimpleName());
+            return false;
         }
     }
 
