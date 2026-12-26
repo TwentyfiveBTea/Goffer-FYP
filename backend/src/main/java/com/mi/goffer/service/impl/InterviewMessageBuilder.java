@@ -33,6 +33,13 @@ import java.util.regex.Pattern;
 public class InterviewMessageBuilder {
 
     private static final Pattern REVIEW = Pattern.compile("(请|麻烦)?(结束(本次|这次)?面试|开始复盘|进入复盘|面试结束|总结本次面试)[。！!？?]*");
+    private static final Pattern GREETING = Pattern.compile(
+            "^(?:你好[，,]\\s*我是\\s*Goffer[，,]\\s*)?如果你准备好了我们随时开始面试[。.!！]?");
+
+    static String questionText(String content) {
+        return GREETING.matcher(content.strip()).replaceFirst("").strip();
+    }
+
     static boolean requestsReview(String message) {
         return message != null && REVIEW.matcher(message.strip()).matches();
     }
@@ -88,8 +95,9 @@ public class InterviewMessageBuilder {
         JobDirectionEnum job = mode == 1 ? JobDirectionEnum.BACKEND : JobDirectionEnum.FRONTEND;
         KnowledgeSearchReqDTO request = new KnowledgeSearchReqDTO();
         request.setJobDirection(job);
-        String topic = previous.isBlank() || previous.contains("随时开始面试")
-                ? (mode == 1 ? "Java 并发 MySQL Redis" : "Vue JavaScript CSS") : previous;
+        String question = questionText(previous);
+        String topic = question.isBlank()
+                ? (mode == 1 ? "Java 并发 MySQL Redis" : "Vue JavaScript CSS") : question;
         request.setQuery(limit(topic, 512) + "\n" + limit(answer.strip(), 1535));
         try {
             return searchService.search(request).getItems();

@@ -67,7 +67,7 @@ public class InterviewReportServiceImpl implements InterviewReportService {
                 .eq(MessagesDO::getSessionId, id).orderByAsc(MessagesDO::getCreateTime, MessagesDO::getMessageId));
         List<MessagesDO> prompts = rows.stream().filter(row -> "interviewer".equals(row.getRole()))
                 .filter(row -> !row.getContent().contains("\"totalScore\"") && !row.getContent().startsWith("面试结束"))
-                .filter(row -> !row.getContent().contains("如果你准备好了我们随时开始面试"))
+                .filter(row -> !InterviewMessageBuilder.questionText(row.getContent()).isBlank())
                 .toList();
         List<Question> questions = new ArrayList<>();
         for (int i = 0; i < prompts.size(); i++) {
@@ -75,7 +75,7 @@ public class InterviewReportServiceImpl implements InterviewReportService {
             long from = Math.clamp(prompt.getCreateTime().getTime(), start, end);
             long until = i + 1 == prompts.size() ? end
                     : Math.clamp(prompts.get(i + 1).getCreateTime().getTime(), from, end);
-            questions.add(Question.builder().text(prompt.getContent()).start(from).end(until)
+            questions.add(Question.builder().text(InterviewMessageBuilder.questionText(prompt.getContent())).start(from).end(until)
                     .heart(metric(points, from, until, Point::getHeart))
                     .oxygen(metric(points, from, until, Point::getOxygen)).build());
         }
