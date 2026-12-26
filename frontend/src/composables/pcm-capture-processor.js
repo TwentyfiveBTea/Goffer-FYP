@@ -1,3 +1,4 @@
+/* global AudioWorkletProcessor, registerProcessor */
 /**
  * 麦克风 Float32 PCM 抓取（单声道）。
  * 在 worklet 内聚合成与原先 ScriptProcessor(4096) 相近的块再 postMessage，
