@@ -25,7 +25,7 @@ def now():
 class Sensor:
     def __init__(self):
         self.bus = machine.SoftI2C(sda=machine.Pin(8), scl=machine.Pin(9), freq=100000)
-        if self.read(0xff)[0] != 0x15:
+        if 0x57 not in self.bus.scan() or self.read(0xff)[0] != 0x15:
             raise ValueError("MAX30102")
         self.stop()
 
@@ -113,8 +113,12 @@ class Collector:
         self.samples.extend(self.sensor.drain())
         if len(self.samples) >= 10:
             # 以 FIFO 顺序定位每对信号。时钟漂移过大时重建连接，避免拼接失真的窗口。
-            if abs(now() - self.timestamp - len(self.samples) * 40) > 800:
+            drift = now() - self.timestamp - len(self.samples) * 40
+            if abs(drift) > 800:
                 raise OSError("sample clock drift")
+            # 轮询抖动不足一个采样周期时不调整。缓慢跟踪传感器与主机的频差。
+            if abs(drift) > 40:
+                self.timestamp += 1 if drift > 0 else -1
             self.sequence += 1
             self.client.publish(PREFIX + b"ppg", self.encode(
                 collectionId=self.task, timestamp=self.timestamp, sequence=self.sequence,

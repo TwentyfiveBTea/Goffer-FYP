@@ -31,12 +31,13 @@ public class PpgStream {
     /**
      * 只保留正在采集的最近十秒。
      */
-    private final Deque<int[]> window = new ArrayDeque<>();
+    private record Sample(long timestamp, int[] values) {}
+
+    private final Deque<Sample> window = new ArrayDeque<>();
     private String stream;
     private String collection;
     private long sequence;
     private long lastSample;
-    private long firstSample;
     private long received;
     private long lost;
 
@@ -102,7 +103,8 @@ public class PpgStream {
             lost = 0;
             collection = current;
         }
-        if (!continuing || !same || seq != sequence + 1 || start - lastSample != 40 || now - lastSample >= 3000) {
+        if (!continuing || !same || seq != sequence + 1 ||
+                Math.abs(start - lastSample - 40) > (source == MonitorSourceEnum.REAL ? 1 : 0) || now - lastSample >= 3000) {
             window.clear();
         }
         if (current != null && start >= lease.getStartedAt()) {
@@ -110,13 +112,11 @@ public class PpgStream {
                 lost += seq - sequence - 1;
             }
             received++;
-            if (window.isEmpty()) {
-                firstSample = start;
+            for (int i = 0; i < pairs.size(); i++) {
+                window.addLast(new Sample(start + i * 40L, pairs.get(i)));
             }
-            window.addAll(pairs);
             while (window.size() > 250) {
                 window.removeFirst();
-                firstSample += 40;
             }
         }
         stream = nextStream;
@@ -160,12 +160,12 @@ public class PpgStream {
         } else if (current && window.size() >= 200) {
             state = "READY";
         }
-        List<int[]> samples = current && online ? List.copyOf(window) : List.of();
+        List<int[]> samples = current && online ? window.stream().map(Sample::values).toList() : List.of();
         var frame = HardwareFrameRespDTO.builder().deviceId(deviceId).source(source.getCode()).collectionId(id)
                 .timestamp(now).elapsedSeconds(Math.max(0, (now - started) / 1000)).state(state)
                 .sampleRate(25).received(current ? received : 0).lost(current ? lost : 0).samples(samples);
         if ("READY".equals(state)) {
-            PpgEstimator.estimate(samples, lastSample - firstSample, frame);
+            PpgEstimator.estimate(samples, lastSample - window.getFirst().timestamp(), frame);
         }
         return frame.build();
     }
