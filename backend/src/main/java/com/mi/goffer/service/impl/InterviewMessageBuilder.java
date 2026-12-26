@@ -33,6 +33,10 @@ import java.util.regex.Pattern;
 public class InterviewMessageBuilder {
 
     private static final Pattern REVIEW = Pattern.compile("(请|麻烦)?(结束(本次|这次)?面试|开始复盘|进入复盘|面试结束|总结本次面试)[。！!？?]*");
+    static boolean requestsReview(String message) {
+        return message != null && REVIEW.matcher(message.strip()).matches();
+    }
+
     private final KnowledgeSearchService searchService;
     private final ObjectMapper mapper;
 
@@ -42,7 +46,7 @@ public class InterviewMessageBuilder {
     public List<ChatMessage> build(SessionsDO session, List<MessagesDO> history, String answer, boolean voice) {
         int mode = session.getMode();
         boolean hasAnswer = answer != null && !answer.isBlank();
-        boolean review = Integer.valueOf(1).equals(session.getStatus()) || (hasAnswer && REVIEW.matcher(answer.strip()).matches());
+        boolean review = Integer.valueOf(1).equals(session.getStatus()) || requestsReview(answer);
         String prompt = voice ? ChatPrompt.getVoiceSystemPrompt(mode) : ChatPrompt.getSystemPrompt(mode);
         String goal = hasAnswer ? "根据进度出题、追问或复盘" : "开场问候";
         if (review) {

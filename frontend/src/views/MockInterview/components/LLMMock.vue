@@ -188,7 +188,18 @@ async function scrollToBottom() {
 const inputValueRef = inputValue
 
 //  同一套 addMessage 归档会话后，调用面试接口 streamGofferInterview，mode=2 前端面试，流式拼接 content
+const sending = ref(false)
 const sendMessage = async () => {
+  if (sending.value) return
+  sending.value = true
+  try {
+    await sendTurn()
+  } finally {
+    sending.value = false
+  }
+}
+
+const sendTurn = async () => {
   currentTab.value = 'llm'
   const text = inputValueRef.value?.trim()
   if (!text) return
@@ -360,7 +371,7 @@ watch(
         >
           <img :src="voiceSrc" alt="" />
         </button>
-        <button class="bt-send" aria-label="发送" type="button" @click="handleClick">
+        <button class="bt-send" :disabled="sending" aria-label="发送" type="button" @click="handleClick">
           <img
             ref="sendIcon"
             :src="currentSrc"

@@ -178,15 +178,19 @@ async function scrollToBottom() {
 //点击发送消息实现追加内容并且滚到条置于底部
 const inputValueRef = inputValue
 
-// // 【原代码】仅 addMessage，未接流式
-// const sendMessage = async () => {
-//   currentTab.value = 'java'
-//   chatStore.addMessage(inputValueRef, currentTab)
-//   await scrollToBottom()
-// }
-
 // 【修改】面试流式，mode=1 后端面试
+const sending = ref(false)
 const sendMessage = async () => {
+  if (sending.value) return
+  sending.value = true
+  try {
+    await sendTurn()
+  } finally {
+    sending.value = false
+  }
+}
+
+const sendTurn = async () => {
   currentTab.value = 'aigo'
   const text = inputValueRef.value?.trim()
   if (!text) return
@@ -359,7 +363,7 @@ watch(
         >
           <img :src="voiceSrc" alt="" />
         </button>
-        <button class="bt-send" aria-label="发送" type="button" @click="handleClick">
+        <button class="bt-send" :disabled="sending" aria-label="发送" type="button" @click="handleClick">
           <img
             ref="sendIcon"
             :src="currentSrc"

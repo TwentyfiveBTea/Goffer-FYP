@@ -42,7 +42,10 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -60,6 +63,9 @@ import static com.mi.goffer.common.convention.errorcode.BaseErrorCode.*;
 @RequiredArgsConstructor
 public class AssistantServiceImpl implements AssistantService {
 
+    private record TurnKey(String userId, Long sessionId) {}
+
+    private final Set<TurnKey> activeTurns = ConcurrentHashMap.newKeySet();
     private final MessagesMapper messagesMapper;
     private final SessionsMapper sessionsMapper;
     private final ScoresMapper scoresMapper;
@@ -190,6 +196,19 @@ public class AssistantServiceImpl implements AssistantService {
         return new ClientException(MODEL_RESPONSE_FAILED);
     }
 
+    // 单进程内，同一会话只能处理一轮输入。同步异常、取消订阅和正常结束都要释放。
+    private <T> Flux<T> exclusive(TurnKey id, Supplier<Flux<T>> work) {
+        if (!activeTurns.add(id)) {
+            throw new ClientException(SESSION_BUSY);
+        }
+        try {
+            return work.get().doFinally(signal -> activeTurns.remove(id));
+        } catch (RuntimeException ex) {
+            activeTurns.remove(id);
+            throw ex;
+        }
+    }
+
     /**
      * 面试对话
      *
@@ -199,14 +218,20 @@ public class AssistantServiceImpl implements AssistantService {
      */
     @Override
     public Flux<InterviewRespDTO> interview(String userId, InterviewReqDTO reqDTO) {
-        Long sessionId = reqDTO.getSessionId();
-        if (sessionId == null) {
-            sessionId = createInterviewSession(userId, reqDTO.getMode());
+        String message = reqDTO.getMessage();
+        if (message != null && !message.isEmpty() && message.isBlank()) {
+            throw new ClientException("回答不能为空白字符");
         }
-        SessionsDO sessionsDO = requireInterview(userId, sessionId, reqDTO.getMode());
+        Long sessionId = reqDTO.getSessionId() == null
+                ? createInterviewSession(userId, reqDTO.getMode()) : reqDTO.getSessionId();
+        return exclusive(new TurnKey(userId, sessionId), () -> interviewTurn(userId, sessionId, reqDTO.getMode(), message));
+    }
+
+    private Flux<InterviewRespDTO> interviewTurn(String userId, Long sessionId, Integer mode, String message) {
+        SessionsDO sessionsDO = requireInterview(userId, sessionId, mode);
         final Long finalSessionId = sessionId;
         final Integer currentStatus = sessionsDO.getStatus();
-        String message = reqDTO.getMessage();
+        checkTurn(sessionsDO, message);
         // 持久化用户消息
         if (StringUtils.isNotBlank(message)) {
             MessagesDO userMessage = MessagesDO.builder()
@@ -470,6 +495,7 @@ public class AssistantServiceImpl implements AssistantService {
             return;
         }
 
+        checkTurn(sessionsDO, message);
         // 持久化用户消息
         if (StringUtils.isNotBlank(message)) {
             messagesMapper.insert(MessagesDO.builder()
@@ -871,6 +897,18 @@ public class AssistantServiceImpl implements AssistantService {
                         .createTime(messagesDO.getCreateTime())
                         .build())
                 .toList();
+    }
+
+    private void checkTurn(SessionsDO session, String message) {
+        boolean empty = StringUtils.isBlank(message);
+        if (session.getStatus() == 1 && (empty || InterviewMessageBuilder.requestsReview(message)
+                || message.strip().matches("(跳过|不会|下一题)[。！!？?]*"))) {
+            throw new ClientException(INTERVIEW_FINISHED);
+        }
+        if (empty && messagesMapper.exists(Wrappers.lambdaQuery(MessagesDO.class)
+                .eq(MessagesDO::getSessionId, session.getSessionId()))) {
+            throw new ClientException("请输入面试回答");
+        }
     }
 
     private SessionsDO requireInterview(String userId, Long id, Integer mode) {
