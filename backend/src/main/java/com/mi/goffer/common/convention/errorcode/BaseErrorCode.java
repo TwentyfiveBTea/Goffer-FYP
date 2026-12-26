@@ -38,6 +38,10 @@ public enum BaseErrorCode implements IErrorCode {
     AVATAR_UPLOAD_FAILED("0004300", "头像上传失败"),
 
     // 会话与消息（0005xxx）
+    SESSION_BUSY("0005303", "上一条回答正在处理中，请稍后再试"),
+    INTERVIEW_FINISHED("0005304", "面试已结束，请查看复盘报告"),
+    MODEL_RESPONSE_FAILED("0005305", "模型未返回有效内容，请稍后重试"),
+    MODEL_TIMEOUT("0005306", "模型响应超时，请稍后重试"),
     SESSION_NOT_FOUND("0005300", "会话不存在或无权访问"),
     SESSION_COMPRESS_FAILED("0005301", "对话压缩生成失败"),
     SESSION_MODE_NOT_INTERVIEW("0005302","会话模式错误，不是面试会话");

@@ -158,6 +158,10 @@ public class AssistantServiceImpl implements AssistantService {
 
             @Override
             public void onCompleteResponse(ChatResponse completeResponse) {
+                if (fullResponse.toString().isBlank()) {
+                    emitter.error(new ClientException(MODEL_RESPONSE_FAILED));
+                    return;
+                }
                 messagesMapper.insert(MessagesDO.builder()
                         .sessionId(finalSessionId)
                         .role(MessageRoleEnum.ASSISTANT.getCode())
@@ -169,9 +173,21 @@ public class AssistantServiceImpl implements AssistantService {
 
             @Override
             public void onError(Throwable error) {
-                emitter.error(error);
+                emitter.error(modelFailure(error));
             }
         }));
+    }
+
+    private ClientException modelFailure(Throwable failure) {
+        log.warn("模型调用失败，异常类型 {}", failure.getClass().getSimpleName());
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof java.net.SocketTimeoutException || cause instanceof java.net.http.HttpTimeoutException
+                    || cause instanceof io.netty.handler.timeout.TimeoutException
+                    || cause instanceof java.util.concurrent.TimeoutException) {
+                return new ClientException(MODEL_TIMEOUT);
+            }
+        }
+        return new ClientException(MODEL_RESPONSE_FAILED);
     }
 
     /**
@@ -233,6 +249,10 @@ public class AssistantServiceImpl implements AssistantService {
             @Override
             public void onCompleteResponse(ChatResponse completeResponse) {
                 String aiResponse = fullResponse.toString();
+                if (aiResponse.isBlank()) {
+                    emitter.error(new ClientException(MODEL_RESPONSE_FAILED));
+                    return;
+                }
                 if (!scoreFilter.pending.isEmpty()) {
                     emitter.next(InterviewRespDTO.builder().sessionId(finalSessionId)
                             .content(scoreFilter.pending).build());
@@ -253,7 +273,7 @@ public class AssistantServiceImpl implements AssistantService {
 
             @Override
             public void onError(Throwable error) {
-                emitter.error(error);
+                emitter.error(modelFailure(error));
             }
         }));
     }
@@ -505,6 +525,10 @@ public class AssistantServiceImpl implements AssistantService {
             @Override
             public void onCompleteResponse(ChatResponse completeResponse) {
                 String aiResponse = fullResponse.toString();
+                if (aiResponse.isBlank()) {
+                    onError.accept(new ClientException(MODEL_RESPONSE_FAILED));
+                    return;
+                }
                 if (!scoreFilter.pending.isEmpty() && !isFilteringLine[0]) {
                     onPartial.accept(scoreFilter.pending);
                 }
@@ -526,7 +550,7 @@ public class AssistantServiceImpl implements AssistantService {
 
             @Override
             public void onError(Throwable error) {
-                onError.accept(error);
+                onError.accept(modelFailure(error));
             }
         });
     }
