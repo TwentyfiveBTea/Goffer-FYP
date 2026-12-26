@@ -12,12 +12,12 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.PropertySource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 
-import javax.crypto.Mac;
-import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Duration;
@@ -26,6 +26,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.SecretKey;
 
 /**
  * @Author: TwentyfiveBTea
@@ -33,10 +35,10 @@ import java.util.UUID;
  * @Description: 本地演示管理员凭证校验、登录限制与会话管理
  */
 @Service
+@PropertySource(value = "file:${user.home}/.goffer/admin.properties", ignoreResourceNotFound = true)
 public class AdminAuthServiceImpl implements AdminAuthService {
 
     private static final String USERNAME = "admin";
-    private static final String PASSWORD = "admin123";
     private static final String ISSUER = "goffer-admin";
     private static final String SESSION_PREFIX = "admin:session:";
     private static final String FAILURE_KEY = "admin:login:failures";
@@ -57,6 +59,7 @@ public class AdminAuthServiceImpl implements AdminAuthService {
             return count
             """, Long.class);
 
+    private final String password;
     private final StringRedisTemplate redis;
     private final SecretKey signingKey;
     private final JwtParser parser;
@@ -64,8 +67,10 @@ public class AdminAuthServiceImpl implements AdminAuthService {
     /**
      * 使用独立用途标识从已有密钥派生后台签名密钥，避免两端令牌互认。
      */
-    public AdminAuthServiceImpl(StringRedisTemplate redis, JwtConfig config) throws GeneralSecurityException {
+    public AdminAuthServiceImpl(StringRedisTemplate redis, JwtConfig config,
+                                @Value("${goffer.admin.password:}") String password) throws GeneralSecurityException {
         this.redis = redis;
+        this.password = password;
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(Keys.hmacShaKeyFor(config.getSecret().getBytes(StandardCharsets.UTF_8)));
         signingKey = Keys.hmacShaKeyFor(mac.doFinal(ISSUER.getBytes(StandardCharsets.UTF_8)));
@@ -77,7 +82,7 @@ public class AdminAuthServiceImpl implements AdminAuthService {
      */
     @Override
     public AdminLoginRespDTO login(AdminLoginReqDTO reqDTO) {
-        boolean matches = USERNAME.equals(reqDTO.getUsername()) && PASSWORD.equals(reqDTO.getPassword());
+        boolean matches = USERNAME.equals(reqDTO.getUsername()) && !password.isBlank() && password.equals(reqDTO.getPassword());
         Long failures = redis.execute(LOGIN_CHECK, List.of(FAILURE_KEY), Boolean.toString(matches));
         if (failures == null || failures >= 5) {
             throw new ClientException(BaseErrorCode.ADMIN_LOGIN_LOCKED);
