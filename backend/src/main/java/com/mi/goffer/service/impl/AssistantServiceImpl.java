@@ -1,6 +1,5 @@
 package com.mi.goffer.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.StringUtils;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -38,7 +37,6 @@ import reactor.core.publisher.Flux;
 
 import java.time.Duration;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -50,8 +48,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.mi.goffer.common.constant.ChatConstant.*;
-import static com.mi.goffer.common.convention.errorcode.BaseErrorCode.SESSION_MODE_NOT_INTERVIEW;
-import static com.mi.goffer.common.convention.errorcode.BaseErrorCode.SESSION_NOT_FOUND;
+import static com.mi.goffer.common.convention.errorcode.BaseErrorCode.*;
 
 /**
  * @Author: TwentyFiveBTea
@@ -877,17 +874,22 @@ public class AssistantServiceImpl implements AssistantService {
             throw new ClientException("面试模式不正确");
         }
 
-        SessionsDO newSession = SessionsDO.builder()
-                .userId(userId)
-                .title(generateInterviewTitle(userId, mode))
-                .mode(mode)
-                .isDeleted(0)
-                .status(0)
-                .interviewStartTime(OffsetDateTime.now())
-                .build();
-        sessionsMapper.insert(newSession);
-        log.info("预创建面试会话成功, userId: {}, mode: {}, sessionId: {}", userId, mode, newSession.getSessionId());
-        return newSession.getSessionId();
+        return transaction.execute(status -> {
+            // 先锁定所属账号，再分配同日同岗位序号。事务不跨模型请求。
+            if (sessionsMapper.lockOwner(userId) == null) {
+                throw new ClientException(USER_NOT_FOUND);
+            }
+            SessionsDO newSession = SessionsDO.builder()
+                    .userId(userId)
+                    .title(generateInterviewTitle(userId, mode))
+                    .mode(mode)
+                    .isDeleted(0)
+                    .status(0)
+                    .interviewStartTime(OffsetDateTime.now())
+                    .build();
+            sessionsMapper.insert(newSession);
+            return newSession.getSessionId();
+        });
     }
 
     /**
@@ -923,24 +925,9 @@ public class AssistantServiceImpl implements AssistantService {
      * @return 面试标题
      */
     private String generateInterviewTitle(String userId, Integer mode) {
-        // 获取今天的日期范围
-        LocalDate today = LocalDate.now();
-        LocalDateTime startOfDay = today.atStartOfDay();
-        LocalDateTime endOfDay = today.plusDays(1).atStartOfDay();
-
-        // 查询当天该用户的面试次数
-        Long count = sessionsMapper.selectCount(new LambdaQueryWrapper<SessionsDO>()
-                .eq(SessionsDO::getUserId, userId)
-                .eq(SessionsDO::getMode, mode)
-                .ge(SessionsDO::getCreateTime, startOfDay)
-                .lt(SessionsDO::getCreateTime, endOfDay));
-
-        // 生成面试标题: yyyy.MM.dd-后端面试-01
-        String dateStr = today.format(DateTimeFormatter.ofPattern("yyyy.MM.dd"));
-        String modeName = mode == 1 ? BACK_END_INTERVIEW : FRONT_END_INTERVIEW;
-        String sequence = String.format("%02d", count.intValue() + 1);
-
-        return dateStr + "-" + modeName + "-" + sequence;
+        String date = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy.MM.dd"));
+        String prefix = date + "-" + (mode == 1 ? BACK_END_INTERVIEW : FRONT_END_INTERVIEW) + "-";
+        return prefix + String.format("%02d", sessionsMapper.nextTitleNumber(userId, mode, prefix));
     }
 
     /**
