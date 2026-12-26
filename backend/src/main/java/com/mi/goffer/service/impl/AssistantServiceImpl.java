@@ -130,7 +130,7 @@ public class AssistantServiceImpl implements AssistantService {
         List<MessagesDO> uncompressedMessages = conversationContextManager.getUncompressedMessages(sessionId, sessionsDO);
         if (conversationContextManager.needCompress(uncompressedMessages, sessionsDO.getMode())) {
             conversationContextManager.compress(uncompressedMessages, sessionsDO);
-            // 压缩后重新加载未压缩部分
+            sessionsDO = sessionsMapper.selectById(sessionId);
             uncompressedMessages = conversationContextManager.getUncompressedMessages(sessionId, sessionsDO);
         }
 
@@ -142,8 +142,10 @@ public class AssistantServiceImpl implements AssistantService {
         for (MessagesDO truncatedMessage : uncompressedMessages) {
             messageList.add(toChatMessage(truncatedMessage));
         }
-        // 添加本轮用户消息
-        messageList.add(UserMessage.from(message));
+        // 未压缩记录已包含当前消息。刚完成压缩时，仍要明确交给模型本轮问题。
+        if (uncompressedMessages.isEmpty()) {
+            messageList.add(UserMessage.from(message));
+        }
 
         // 流式响应
         StringBuffer fullResponse = new StringBuffer();
