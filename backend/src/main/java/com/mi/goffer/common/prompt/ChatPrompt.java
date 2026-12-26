@@ -1,11 +1,20 @@
 package com.mi.goffer.common.prompt;
 
+import java.util.List;
+import java.util.stream.Collectors;
+
 /**
  * @Author: TwentyFiveBTea
  * @Date: 2026/3/23 16:16
  * @Description: 大模型提示词
  */
 public class ChatPrompt {
+
+    public static List<String> scoreModules(boolean backend) {
+        return backend
+                ? List.of("Java 基础", "Java 集合", "Java 并发", "JVM", "MySQL", "Redis", "Spring 全家桶", "MyBatis", "消息队列 MQ")
+                : List.of("HTML", "CSS", "JavaScript", "Vue");
+    }
 
     /**
      * 普通聊天提示词
@@ -42,9 +51,8 @@ public class ChatPrompt {
         String scope = backend
                 ? "后端，至少覆盖 6 个模块。除非候选人主动提及，不从 Java 基础开局。"
                 : "前端，至少覆盖 3 个模块。优先从 Vue 或 CSS 开局。";
-        String scores = backend
-                ? "{\"Java 基础\":0,\"Java 集合\":0,\"Java 并发\":0,\"JVM\":0,\"MySQL\":0,\"Redis\":0,\"Spring 全家桶\":0,\"MyBatis\":0,\"消息队列 MQ\":0}"
-                : "{\"HTML\":0,\"CSS\":0,\"JavaScript\":0,\"Vue\":0}";
+        String scores = scoreModules(backend).stream()
+                .map(name -> "\"" + name + "\":0").collect(Collectors.joining(",", "{", "}"));
         String output = voice ? """
                 语音模式：可朗读部分只用自然口语，不含 Markdown。面试过程中直接提问，不输出评价或分数。
                 复盘时以“面试结束，以下是本次复盘。”开头，依次说明总体评价、优势、短板和进阶建议。
@@ -66,6 +74,10 @@ public class ChatPrompt {
                 %s
                 仅在复盘末尾另附一个供程序解析的评分块，这是语音纯文本规则的唯一例外。平时禁止输出评分块。
                 严格保留下列键名。模块得分为 0 到 100 的整数，未考查项为 0，总分为全部模块的平均值向下取整。
+                逐题核对候选人原话，按题目考点归入一个最贴切的模块。不要把题干、资料或面试官的补充算作作答。
+                已提问且明确跳过或不会为 1 分。核心结论错误为 2 至 15 分。相关但未答到核心为 16 至 39 分。
+                核心部分正确为 40 至 69 分。结论正确但论证有遗漏为 70 至 89 分。正确完整为 90 至 100 分。
+                只依据题目实际要求评分，不因回答简短扣分。追问并入原题，同模块多题取平均向下取整。
                 四个文字字段均填写具体中文字符串。可见复盘与评分一致。
                 ```json
                 {"totalScore":0,"score":%s,"evaluation":"","advantages":"","disadvantages":"","suggestion":""}

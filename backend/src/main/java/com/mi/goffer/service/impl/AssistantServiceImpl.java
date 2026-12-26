@@ -213,6 +213,7 @@ public class AssistantServiceImpl implements AssistantService {
             uncompressedMessages = conversationContextManager.getUncompressedMessages(sessionId, sessionsDO);
         }
 
+        int interviewMode = sessionsDO.getMode();
         List<ChatMessage> messageList = interviewMessages.build(sessionsDO, uncompressedMessages, message, false);
         // 流式响应
         StringBuffer fullResponse = new StringBuffer();
@@ -246,7 +247,7 @@ public class AssistantServiceImpl implements AssistantService {
                 messagesMapper.insert(aiMessageDO);
                 // 检测并保存评分（仅在面试进行中状态才处理）
                 if (currentStatus == 0) {
-                    parseAndSaveScore(userId, aiMessageDO.getSessionId(), aiResponse);
+                    parseAndSaveScore(userId, interviewMode, aiMessageDO.getSessionId(), aiResponse);
                 }
                 emitter.complete();
             }
@@ -467,6 +468,7 @@ public class AssistantServiceImpl implements AssistantService {
             uncompressedMessages = conversationContextManager.getUncompressedMessages(sessionId, sessionsDO);
         }
 
+        int interviewMode = sessionsDO.getMode();
         List<ChatMessage> messageList = interviewMessages.build(sessionsDO, uncompressedMessages, message, true);
         // 流式响应
         StringBuffer fullResponse = new StringBuffer();
@@ -517,7 +519,7 @@ public class AssistantServiceImpl implements AssistantService {
                         .build());
                 // 仅在面试复盘阶段（有 JSON 评分数据时）才解析并保存
                 if (aiResponse.contains("totalScore")) {
-                    parseAndSaveScore(userId, sessionId, aiResponse);
+                    parseAndSaveScore(userId, interviewMode, sessionId, aiResponse);
                 }
                 // 通知完成，传递过滤后的文本供 TTS 使用
                 onComplete.accept(filteredForTts);
@@ -959,9 +961,10 @@ public class AssistantServiceImpl implements AssistantService {
      *
      * @param userId     用户id
      * @param sessionId  会话id
+     * @param mode       面试岗位
      * @param aiResponse AI 完整回复
      */
-    private void parseAndSaveScore(String userId, Long sessionId, String aiResponse) {
+    private void parseAndSaveScore(String userId, int mode, Long sessionId, String aiResponse) {
         String jsonStr = null;
 
         // 优先：尝试从代码块中提取 JSON
@@ -983,20 +986,28 @@ public class AssistantServiceImpl implements AssistantService {
         ObjectMapper objectMapper = new ObjectMapper();
         try {
             JsonNode jsonNode = objectMapper.readTree(jsonStr);
-            // 使用 Jackson 解析 score 字段（Map<String, Integer>）
-            Map<String, Integer> scoreMap = objectMapper.convertValue(
-                    jsonNode.get("score"),
-                    new TypeReference<>() {
-                    }
-            );
-
-            if (scoreMap == null || !jsonNode.path("totalScore").isNumber()) {
+            JsonNode scores = jsonNode.path("score");
+            List<String> modules = ChatPrompt.scoreModules(mode == 1);
+            if (!scores.isObject() || scores.size() != modules.size()
+                    || !jsonNode.path("totalScore").isNumber()
+                    || !List.of("evaluation", "advantages", "disadvantages", "suggestion").stream()
+                    .allMatch(key -> jsonNode.path(key).isTextual() && !jsonNode.path(key).asText().isBlank())) {
+                log.warn("复盘字段不符合评分模板");
                 return;
             }
+            for (String module : modules) {
+                JsonNode value = scores.path(module);
+                if (!value.isInt() || value.intValue() < 0 || value.intValue() > 100) {
+                    log.warn("复盘分项缺失或超出范围");
+                    return;
+                }
+            }
+            Map<String, Integer> scoreMap = objectMapper.convertValue(scores, new TypeReference<>() {});
+            int total = scoreMap.values().stream().mapToInt(Integer::intValue).sum() / modules.size();
             ScoresDO scoresDO = ScoresDO.builder()
                     .userId(userId)
                     .sessionId(sessionId)
-                    .totalScore(jsonNode.get("totalScore").asInt())
+                    .totalScore(total)
                     .score(scoreMap)
                     .evaluation(jsonNode.get("evaluation").asText())
                     .advantages(jsonNode.get("advantages").asText())
