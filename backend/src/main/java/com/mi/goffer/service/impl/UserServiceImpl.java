@@ -23,6 +23,10 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import javax.imageio.ImageIO;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+import java.io.IOException;
+import java.util.Locale;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
@@ -164,6 +168,43 @@ public class UserServiceImpl extends ServiceImpl<UsersMapper, UsersDO> implement
         return reqDTO.getEmail();
     }
 
+    private void validateAvatar(MultipartFile file) {
+        String name = file.getOriginalFilename();
+        if (file.isEmpty() || name == null || !name.contains(".")) {
+            throw new ClientException("请选择有效的头像图片");
+        }
+        String extension = name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        if ("jpg".equals(extension)) {
+            extension = "jpeg";
+        }
+        if (!List.of("jpeg", "png", "gif").contains(extension)
+                || !("image/" + extension).equalsIgnoreCase(file.getContentType())) {
+            throw new ClientException("头像仅支持 JPG、PNG 或 GIF 图片");
+        }
+        try (var input = file.getInputStream(); var image = new MemoryCacheImageInputStream(input)) {
+            var readers = ImageIO.getImageReaders(image);
+            if (!readers.hasNext()) {
+                throw new ClientException("头像文件不是有效图片");
+            }
+            var reader = readers.next();
+            try {
+                reader.setInput(image);
+                if (!extension.equalsIgnoreCase(reader.getFormatName())) {
+                    throw new ClientException("头像格式与文件类型不符");
+                }
+                // 限制解码的像素数量，避免大图占满堆内存。
+                var params = reader.getDefaultReadParam();
+                int step = Math.max(reader.getWidth(0), reader.getHeight(0)) / 512 + 1;
+                params.setSourceSubsampling(step, step, 0, 0);
+                reader.read(0, params);
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException | IllegalArgumentException ex) {
+            throw new ClientException("头像图片损坏或无法读取");
+        }
+    }
+
     /**
      * 上传头像
      */
@@ -175,7 +216,7 @@ public class UserServiceImpl extends ServiceImpl<UsersMapper, UsersDO> implement
         if (userId == null) {
             throw new ClientException(USER_NOT_LOGIN);
         }
-        // 上传文件到S3
+        validateAvatar(file);
         String avatarUrl = s3Util.uploadAvatar(file, userId);
         if (avatarUrl == null) {
             throw new ClientException(AVATAR_UPLOAD_FAILED);

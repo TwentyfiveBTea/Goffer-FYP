@@ -80,17 +80,16 @@ const hiddenUserInfo = (e) => {
 //上传头像
 const onSelectFile = async (uploadFile) => {
   if (!uploadFile?.raw) return
-  const reader = new FileReader()
-  reader.readAsDataURL(uploadFile.raw)
-  reader.onload = () => {
-    imgUrl.value = reader.result
-  }
   try {
     await updateAvatar(uploadFile.raw)
-    alert('头像修改成功')
+    const reader = new FileReader()
+    reader.onload = () => {
+      imgUrl.value = reader.result
+    }
+    reader.readAsDataURL(uploadFile.raw)
+    ElMessage.success('头像修改成功')
   } catch (error) {
-    console.error('头像修改失败:', error)
-    alert('头像修改失败，请稍后再试')
+    if (!error.response) ElMessage.error('头像上传失败，请稍后重试')
   }
 }
 
@@ -223,6 +222,7 @@ onBeforeUnmount(() => {
           ref="uploadRef"
           :auto-upload="false"
           class="avatar-uploader"
+          accept="image/jpeg,image/png,image/gif"
           :show-file-list="false"
           :on-change="onSelectFile"
         >
