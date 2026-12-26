@@ -272,7 +272,6 @@ public class AssistantServiceImpl implements AssistantService {
         final Long finalSessionId = sessionId;
         // ASR: 音频 → 文本
         String transcribedText = voiceService.speechToText(audioFile);
-        log.info("voiceInterview - sessionId: {}, ASR转写结果: {}", finalSessionId, transcribedText);
 
         // 无有效语音输入，返回静音
         if (StringUtils.isBlank(transcribedText)) {
@@ -294,7 +293,6 @@ public class AssistantServiceImpl implements AssistantService {
                         aiResponse.append(textChunk);
                     },
                     filteredText -> {
-                        log.info("voiceInterview - AI完整回复(过滤后): {}, sessionId: {}", filteredText, finalSessionId);
 
                         // TTS: 文本 → 音频（流式返回）
                         try {
@@ -353,7 +351,6 @@ public class AssistantServiceImpl implements AssistantService {
         final Long finalSessionId = sessionId;
         // ASR: 音频 → 文本
         String transcribedText = voiceService.speechToText(audioFile);
-        log.info("voiceInterviewWithStream - sessionId: {}, ASR转写结果: {}", finalSessionId, transcribedText);
 
         // 无有效语音输入，返回静音
         if (StringUtils.isBlank(transcribedText)) {
@@ -388,7 +385,6 @@ public class AssistantServiceImpl implements AssistantService {
                         emitter.next(dto);
                     },
                     filteredText -> {
-                        log.info("voiceInterviewWithStream - AI完整回复(过滤后): {}, sessionId: {}", filteredText, finalSessionId);
 
                         try {
                             Flux<byte[]> ttsFlux = voiceService.textToSpeechStream(filteredText);
@@ -657,7 +653,6 @@ public class AssistantServiceImpl implements AssistantService {
         if (start == 0 || text.charAt(start) != '{') {
             start = text.indexOf("{", idx);
             if (start == -1) {
-                log.warn("extractJsonByBraceMatch: 文本中找不到 {{, jsonStr 前80: {}", text.substring(0, Math.min(80, text.length())));
                 return null;
             }
         }
@@ -677,8 +672,6 @@ public class AssistantServiceImpl implements AssistantService {
             end++;
         }
         String extracted = text.substring(start, end);
-        log.info("extractJsonByBraceMatch 提取结果, start={}, end={}, 提取长度={}, 内容预览: {}",
-                start, end, extracted.length(), extracted.substring(0, Math.min(120, extracted.length())));
         return extracted;
     }
 

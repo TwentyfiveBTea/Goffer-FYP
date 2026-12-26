@@ -51,9 +51,8 @@ public class MailUtil {
             helper.setText("您的验证码是：" + code + "，有效期5分钟，请勿泄露给他人。", false);
 
             javaMailSender.send(message);
-            log.info("验证码邮件发送成功: {}", to);
         } catch (MessagingException e) {
-            log.error("验证码邮件发送失败: {}", e.getMessage());
+            log.error("验证码邮件发送失败: {}", e.getClass().getSimpleName());
             throw new RuntimeException("邮件发送失败", e);
         }
 

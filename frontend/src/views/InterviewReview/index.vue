@@ -19,7 +19,6 @@ const interviewHistoryData = ref([])
 async function getUserScoreTotal() {
   try {
     const res = await getScoreTotal()
-    console.log('获取用户总分', res)
     const body = res?.data
     const total = body?.data
     const n = Number(total)
@@ -36,7 +35,6 @@ async function getUserScoreTotal() {
 async function getUserScoreCategory() {
   try {
     const res = await getScoreCategory()
-    console.log('获取用户分类得分', res)
     scoreCategoryList.value = Array.isArray(res?.data?.data) ? res.data.data : []
     // console.log('用户分类得分列表', scoreCategoryList.value)
   } catch (e) {
@@ -48,7 +46,6 @@ async function getUserScoreCategory() {
 async function getUserAbilityGrowthCurve() {
   try {
     const res = await getAbilityGrowthCurve()
-    console.log('获取用户能力成长曲线参数', res)
     AbilityGrowthCurveList.value = Array.isArray(res?.data?.data) ? res.data.data : []
     // console.log('用户能力成长曲线参数列表', AbilityGrowthCurveList.value)
   } catch (e) {
@@ -109,7 +106,6 @@ async function getInterviewHistoryMessages() {
       Array.isArray(listBack) ? listBack : [],
       Array.isArray(listFront) ? listFront : [],
     )
-    console.log('获取面试历史', interviewHistoryData.value)
   } catch (e) {
     console.error('获取面试历史失败，回退为单次请求', e)
     try {

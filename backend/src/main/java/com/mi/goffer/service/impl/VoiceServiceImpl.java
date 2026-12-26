@@ -51,8 +51,6 @@ public class VoiceServiceImpl implements VoiceService {
             String contentType = detectAudioContentType(filename);
             headers.setContentType(MediaType.parseMediaType("multipart/form-data; boundary=" + BOUNDARY));
 
-            log.info("ASR请求: url={}, model={}, fileSize={}, fileName={}, contentType={}",
-                    url, voiceConfig.getAsrModelName(), audioBytes.length, filename, contentType);
 
             ByteArrayOutputStream baos = new ByteArrayOutputStream();
 
@@ -79,15 +77,14 @@ public class VoiceServiceImpl implements VoiceService {
             );
 
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
-                log.info("ASR成功: text={}", response.getBody().getText());
                 return response.getBody().getText();
             } else {
-                log.error("ASR失败: statusCode={}, body={}", response.getStatusCode(), response.getBody());
+                log.error("ASR失败: statusCode={}", response.getStatusCode());
             }
         } catch (IOException e) {
-            log.error("读取音频文件失败: {}", e.getMessage(), e);
+            log.error("读取音频文件失败: {}", e.getClass().getSimpleName());
         } catch (Exception e) {
-            log.error("ASR调用失败: {}, exceptionType={}", e.getMessage(), e.getClass().getName(), e);
+            log.error("ASR调用失败: {}", e.getClass().getSimpleName());
         }
         return "";
     }

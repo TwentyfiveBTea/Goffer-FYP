@@ -26,7 +26,6 @@ export function useSpeech() {
     recognition.onresult = (event) => {
       const results = event.results[0][0].transcript
       inputValue.value = results
-      console.log('识别结果：', results)
     }
     recognition.onerror = (event) => {
       const errorMessage = getSpeechRecognitionError(event.error)

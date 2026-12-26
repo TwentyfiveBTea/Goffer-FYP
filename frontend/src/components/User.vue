@@ -113,8 +113,6 @@ const reviseName = () => {
     .then(async ({ value }) => {
       await updateUsername({ username: value })
       userStore.setUsername(value)
-      console.log('用户名修改成功')
-      console.log('Updated username in store:', userStore.username)
     })
     .catch(() => {
       // 用户取消操作
@@ -155,7 +153,6 @@ const submitEmailRevise = async () => {
   }
   try {
     await updateEmail({ email: newAddr, emailCode: newEmailCode })
-    console.log(newAddr, newEmailCode)
     emailFormCode.value = ''
     emailDialogVisible.value = false
     userStore.setUserEmail(newAddr)
