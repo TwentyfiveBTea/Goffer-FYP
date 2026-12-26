@@ -1,7 +1,6 @@
 package com.mi.goffer.service.impl;
 
 import cn.hutool.core.bean.BeanUtil;
-import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -20,9 +19,11 @@ import com.mi.goffer.service.impl.hardware.InterviewMonitor;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
 
@@ -53,19 +54,17 @@ public class UserServiceImpl extends ServiceImpl<UsersMapper, UsersDO> implement
     @Override
     public void sendEmailCode(String email) {
 
-        // 生成并发送验证码
-        String code = mailUtil.sendVerificationCode(email);
         // 防止重复发送
         String sendLockKey = EMAIL_SEND_LOCK_KEY_PREFIX + email;
         Boolean hasLock = redisTemplate.opsForValue().setIfAbsent(sendLockKey, "1", 60, TimeUnit.SECONDS);
-        if (Boolean.FALSE.equals(hasLock)) {
+        if (!Boolean.TRUE.equals(hasLock)) {
             throw new ClientException(EMAIL_CODE_TOO_FREQUENT);
         }
 
+        String code = mailUtil.sendVerificationCode(email);
         // 存储到 Redis（有效期 5 分钟）
         String cacheKey = EMAIL_CODE_KEY_PREFIX + email;
         redisTemplate.opsForValue().set(cacheKey, code, EMAIL_CODE_EXPIRE_MINUTES, TimeUnit.MINUTES);
-        log.info("验证码已发送到邮箱：{}", email);
     }
 
     /**
@@ -93,8 +92,6 @@ public class UserServiceImpl extends ServiceImpl<UsersMapper, UsersDO> implement
         String token = jwtUtil.generateUserToken(usersDO.getUserId());
         // 将 token 缓存到 Redis
         cacheToken(usersDO.getUserId(), token);
-        // 设置当前用户ID
-        UserContext.setCurrentUserId(usersDO.getUserId());
 
         UserAuthenticateRespDTO respDTO = new UserAuthenticateRespDTO();
         respDTO.setUsername(usersDO.getUserName());
@@ -192,27 +189,25 @@ public class UserServiceImpl extends ServiceImpl<UsersMapper, UsersDO> implement
     }
 
 
-    /**
-     *  邮箱验证码校验
-     */
+    // 校验和删除必须原子完成，防止两个并发请求使用同一验证码。
+    private static final DefaultRedisScript<Long> CONSUME_CODE = new DefaultRedisScript<>("""
+            local code = redis.call('GET', KEYS[1])
+            if not code then return -1 end
+            if code ~= ARGV[1] then return 0 end
+            return redis.call('DEL', KEYS[1])
+            """, Long.class);
+
     private void validateEmailCode(String email, String inputCode) {
-
-
-        String cacheKey = EMAIL_CODE_KEY_PREFIX + email;
-        String cachedCode = redisTemplate.opsForValue().get(cacheKey);
-
-        // 1. 邮箱验证码过期/不存在
-        if (StrUtil.isBlank(cachedCode)) {
+        Long result = redisTemplate.execute(CONSUME_CODE, List.of(EMAIL_CODE_KEY_PREFIX + email),
+                inputCode == null ? "" : inputCode);
+        if (Long.valueOf(-1).equals(result)) {
             throw new ClientException(EMAIL_CODE_EXPIRED);
         }
-        // 2. 邮箱验证码错误
-        if (!cachedCode.equals(inputCode)) {
+        if (!Long.valueOf(1).equals(result)) {
             throw new ClientException(EMAIL_CODE_ERROR);
         }
-        // 防止重复使用
-        redisTemplate.delete(cacheKey);
-        log.info("邮箱验证码校验通过，邮箱：{}", email);
     }
+
 
     /**
      * 缓存 token 到 Redis

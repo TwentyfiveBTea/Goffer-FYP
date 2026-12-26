@@ -45,6 +45,7 @@ public class JwtUtil {
         Date expiration = new Date(now.getTime() + jwtConfig.getExpiration().toMillis());
         return Jwts.builder()
                 .subject(subject)
+                .id(java.util.UUID.randomUUID().toString())
                 .issuedAt(now)
                 .expiration(expiration)
                 .signWith(secretKey, Jwts.SIG.HS256)
@@ -66,19 +67,19 @@ public class JwtUtil {
                     .parseSignedClaims(token)
                     .getPayload();
         } catch (ExpiredJwtException e) {
-            log.warn("Token已过期: {}", e.getMessage());
+            log.warn("Token已过期");
             throw new ClientException("Token已过期，请重新登录");
         } catch (SignatureException e) {
-            log.warn("Token签名验证失败: {}", e.getMessage());
+            log.warn("Token签名验证失败");
             throw new ClientException("Token无效");
         } catch (MalformedJwtException e) {
-            log.warn("Token格式错误: {}", e.getMessage());
+            log.warn("Token格式错误");
             throw new ClientException("Token格式错误");
         } catch (IllegalArgumentException e) {
-            log.warn("Token为空: {}", e.getMessage());
+            log.warn("Token为空");
             throw new ClientException("Token不能为空");
         } catch (Exception e) {
-            log.error("Token解析失败: {}", e.getMessage());
+            log.error("Token解析失败");
             throw new ClientException("Token解析失败");
         }
     }
@@ -111,7 +112,8 @@ public class JwtUtil {
      * 从请求头提取 Token
      */
     public String extractTokenFromHeader(String authHeader) {
-        if (authHeader == null || !authHeader.startsWith(jwtConfig.getPrefix())) {
+        if (authHeader == null || !authHeader.startsWith(jwtConfig.getPrefix() + " ")
+                || authHeader.length() <= jwtConfig.getPrefixLength()) {
             throw new ClientException("Authorization请求头格式错误，应为: " + jwtConfig.getPrefix() + " xxx");
         }
         return authHeader.substring(jwtConfig.getPrefixLength());
