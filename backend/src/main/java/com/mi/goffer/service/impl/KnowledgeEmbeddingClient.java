@@ -13,6 +13,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -80,11 +81,16 @@ public class KnowledgeEmbeddingClient {
     }
 
     /**
-     * 在线查询只请求一次，不等待导入任务的限流退避。
+     * 在线向量查询仅超时重试一次，两个请求合计预留在管理端 10 秒超时内。
      */
     public List<Double> query(String model, String text) throws IOException, InterruptedException {
-        HttpRequest request = request(model, List.of(text), Duration.ofSeconds(3));
-        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        HttpRequest request = request(model, List.of(text), Duration.ofSeconds(4));
+        HttpResponse<String> response;
+        try {
+            response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        } catch (HttpTimeoutException timeout) {
+            response = client.send(request, HttpResponse.BodyHandlers.ofString());
+        }
         if (response.statusCode() != 200) {
             throw new IOException("向量查询失败，HTTP " + response.statusCode());
         }

@@ -47,5 +47,5 @@ public class KnowledgeSearchReqDTO {
     @NotNull
     @DecimalMin("-1")
     @DecimalMax("1")
-    private Double threshold = 0.0;
+    private Double threshold = 0.5;
 }
